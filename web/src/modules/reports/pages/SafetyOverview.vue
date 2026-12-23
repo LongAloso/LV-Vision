@@ -1,29 +1,37 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { http, errorText } from '../../../core/api/http';
-import type { ReportSummary } from '../../../core/api/types';
+import { onMounted, watch } from 'vue';
+import { severityLabel } from '../../../core/labels';
 import { liveAlertTick } from '../../../core/websocket/live';
+import StateBlock from '../../../ui/StateBlock.vue';
+import BreakdownList from '../components/BreakdownList.vue';
+import DailyChart from '../components/DailyChart.vue';
+import ReportFigures from '../components/ReportFigures.vue';
+import { useReport } from '../composables/useReport';
 
-const report = ref<ReportSummary | null>(null);
-const error = ref('');
-const loading = ref(false);
-const peak = computed(() => Math.max(1, ...report.value?.daily.map(item => item.count) || [0]));
-async function load() {
-  loading.value = true;
-  try { report.value = (await http.get<ReportSummary>('/reportservice/statistics')).data; error.value = ''; }
-  catch (cause) { error.value = errorText(cause); }
-  finally { loading.value = false; }
-}
-watch(liveAlertTick, load);
-onMounted(load);
+const { report, error, load } = useReport();
+watch(liveAlertTick, () => load());
+onMounted(() => load());
 </script>
 
 <template>
-  <section class="page-head"><div><div class="eyebrow">BÁO CÁO & TRA CỨU</div><h1>Tổng quan an toàn</h1><p>Cảnh báo phát hiện trong 30 ngày gần nhất, tính theo ngày UTC.</p></div><button class="secondary-button" :disabled="loading" @click="load"><i class="pi pi-refresh" /> Làm mới</button></section>
-  <div v-if="error" class="error-box" role="alert">{{ error }}</div>
-  <template v-if="report">
-    <div class="report-kpis"><div v-for="item in [['Tổng cảnh báo', report.total], ['Đang xử lý', report.open], ['Nghiêm trọng', report.critical], ['Phát hiện sai', report.falsePositive]]" :key="item[0]" class="surface report-kpi"><span>{{ item[0] }}</span><strong>{{ item[1] }}</strong></div></div>
-    <div class="surface"><div class="card-heading"><h2>Cảnh báo theo ngày</h2><span>{{ report.from }} → {{ report.to }} · UTC</span></div><div v-if="report.total" class="report-bars"><div v-for="day in report.daily" :key="day.day" class="report-bar" :title="`${day.day}: ${day.count} cảnh báo`"><span>{{ day.count || '' }}</span><div :style="{ height: `${Math.max(2, day.count / peak * 100)}%` }" /><small>{{ day.day.slice(5) }}</small></div></div><p v-else class="empty">Chưa có cảnh báo trong khoảng này.</p></div>
-    <div class="report-columns"><div class="surface"><div class="card-heading"><h2>Theo mức độ</h2></div><div class="table-scroll"><table><tbody><tr v-for="item in report.bySeverity" :key="item.severity"><td>{{ item.severity }}</td><td><strong>{{ item.count }}</strong></td></tr><tr v-if="!report.bySeverity.length"><td colspan="2" class="empty">Chưa có dữ liệu.</td></tr></tbody></table></div></div><div class="surface"><div class="card-heading"><h2>Camera có cảnh báo</h2></div><div class="table-scroll"><table><tbody><tr v-for="item in report.byCamera" :key="`${item.id}-${item.name}`"><td>{{ item.name }}</td><td><strong>{{ item.count }}</strong></td></tr><tr v-if="!report.byCamera.length"><td colspan="2" class="empty">Chưa có dữ liệu.</td></tr></tbody></table></div></div></div>
+  <section class="page-head"><div><h1><i class="pi pi-chart-bar" aria-hidden="true" />Cảnh báo trong 30 ngày gần nhất</h1></div>
+    <div class="page-actions"><RouterLink class="btn" to="/statistics">Xem báo cáo chi tiết</RouterLink></div></section>
+  <div v-if="error && report" class="notice warning" role="alert"><i class="pi pi-wifi" /><div>{{ error }} Số liệu đang giữ kết quả lần cuối.</div></div>
+  <div v-if="!report" class="card"><StateBlock :kind="error ? 'error' : 'loading'" :text="error" @retry="load()" /></div>
+  <template v-else>
+    <ReportFigures :report="report" />
+    <div v-if="report.open" class="notice"><i class="pi pi-bell" /><div>Còn {{ report.open }} cảnh báo chưa xử lý xong trong 30 ngày qua.</div><RouterLink class="link" to="/alerts">Mở danh sách cảnh báo</RouterLink></div>
+    <section class="card"><div class="card-head"><h2>Cảnh báo theo ngày</h2></div>
+      <div class="card-body"><DailyChart v-if="report.total" :daily="report.daily" /><StateBlock v-else kind="empty" icon="pi-check-circle" title="30 ngày qua không có cảnh báo nào" /></div></section>
+    <div class="pair">
+      <BreakdownList title="Theo camera" :rows="report.byCamera.map(item => ({ key: item.id + item.name, name: item.name, count: item.count }))" />
+      <BreakdownList title="Theo mức độ" :rows="report.bySeverity.map(item => ({ key: item.severity, name: severityLabel(item.severity).text, count: item.count }))" />
+    </div>
+    <p class="muted small">Ngày trong báo cáo bắt đầu lúc 7 giờ sáng giờ Việt Nam (theo giờ UTC).</p>
   </template>
 </template>
+
+<style scoped>
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px; margin: 8px 0; align-items: start; }
+.pair .card { margin: 0; }
+</style>

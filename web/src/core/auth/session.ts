@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
 import { http } from '../api/http';
 
-export interface User { userId: string; userName?: string; permissions: string[]; isActive: boolean }
+export interface User { userId: string; userName?: string; fullName?: string; permissions: string[]; isActive: boolean }
 const tokenKey = 'lv-vision-token';
 export const session = reactive<{ token: string; user: User | null }>({
   token: sessionStorage.getItem(tokenKey) || '', user: null,
@@ -9,6 +9,11 @@ export const session = reactive<{ token: string; user: User | null }>({
 
 export function can(permission: string): boolean {
   return !!session.user?.permissions.includes(permission);
+}
+
+/** A screen opens with its Read permission, or with the matching Manage permission. */
+export function canOpen(permission?: string): boolean {
+  return !permission || can(permission) || can(permission.replace('.Read', '.Manage'));
 }
 
 export async function login(name: string, password: string): Promise<void> {

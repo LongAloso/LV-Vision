@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Q One VA">
+  <!--
+    Q One VA app icon. Same construction as Q One CRM's favicon.svg: a solid
+    #10c572 rounded square carrying a chunky glyph, NOT the thin-line topbar
+    logo, which disappears at 16px.
+
+    The glyph is the logo reduced to the two marks that survive that size —
+    the AI detection brackets and the watching lens. The person is dropped on
+    purpose: at 16px a head and shoulders turn to mush.
+  -->
+  <rect width="64" height="64" rx="14" fill="#10c572"/>
+  <g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 26V17.5A3.5 3.5 0 0 1 17.5 14H26"/>
+    <path d="M38 14h8.5A3.5 3.5 0 0 1 50 17.5V26"/>
+    <path d="M14 38v8.5A3.5 3.5 0 0 0 17.5 50H26"/>
+    <path d="M38 50h8.5a3.5 3.5 0 0 0 3.5-3.5V38"/>
+    <circle cx="32" cy="32" r="8.5"/>
+  </g>
+  <circle cx="32" cy="32" r="3.4" fill="#0ba460"/>
+</svg>

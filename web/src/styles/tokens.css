@@ -1,0 +1,74 @@
+/* Lato 2 has the Vietnamese letters and is served from our own site, so it works without Internet. */
+@font-face { font-family: Lato; font-weight: 100 599; font-display: swap; src: url('../../node_modules/lato-font/fonts/lato-normal/lato-normal.woff2') format('woff2'); }
+@font-face { font-family: Lato; font-weight: 600 900; font-display: swap; src: url('../../node_modules/lato-font/fonts/lato-bold/lato-bold.woff2') format('woff2'); }
+
+/* The look of Q One CRM PM: navy surfaces, Q One green, compact rows. Dark is the default. */
+:root {
+  color-scheme: dark;
+  --bg: #11161f;
+  --bar: #19212f;
+  --surface: #1a2230;
+  --surface-2: #161d29;
+  --surface-hover: #212b3c;
+  --line: #2a3447;
+  --line-strong: #46536a;
+  --ink: #eceff3;
+  --ink-2: #c5ccd5;
+  --slate: #9aa4b2;
+  --brand: #10c572;
+  --brand-hover: #2bd587;
+  --brand-solid: #0b8f55;
+  --on-brand: #06281a;
+  --brand-text: #1ccf7e;
+  --brand-tint: #143e2d;
+  --thead: #173f35;
+  --chart: #10b368;
+  --critical: #ff8f95;
+  --critical-tint: #40212a;
+  --critical-mark: #e5484d;
+  --warning: #f3b953;
+  --warning-mark: #e8a23a;
+  --warning-tint: #3b2f18;
+  --info: #8dbdf0;
+  --info-tint: #1b304c;
+  --info-mark: #4a90d9;
+  --wall: #0b0f16;
+  --wall-2: #161d29;
+  --wall-ink: #eceff3;
+  --wall-slate: #9aa4b2;
+  --shadow: 0 1px 2px #0006, 0 10px 30px #0007;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --control: 32px;
+  --topbar: 50px;
+  --sticky-top: 98px;
+  --font: Lato, 'Segoe UI', Arial, sans-serif;
+  --mono: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #e9edf2;
+  --bar: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f3f5f8;
+  --surface-hover: #edf3f1;
+  --line: #d5dce5;
+  --line-strong: #8893a3;
+  --ink: #1a2230;
+  --ink-2: #364152;
+  --slate: #566172;
+  --brand-hover: #0eb468;
+  --brand-text: #08713f;
+  --brand-tint: #d9f4e5;
+  --thead: #d3efe1;
+  --chart: #0b9a58;
+  --critical: #b8303a;
+  --critical-tint: #fdebec;
+  --warning: #855000;
+  --warning-tint: #fff2d9;
+  --info: #235f9e;
+  --info-tint: #e7f0fa;
+  --shadow: 0 1px 2px #1a223014, 0 10px 30px #1a22301f;
+}
+/* Fingers need more room than a mouse. */
+@media (max-width: 720px) { :root { --control: 42px; --sticky-top: 58px; } }

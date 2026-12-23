@@ -4,7 +4,7 @@ export interface Camera {
   isActive: boolean; targetFps: number; fps: number; p50Ms: number; p95Ms: number;
   workerId: string | null; statusUpdatedAt: string; referenceFrameUrl: string | null;
 }
-export interface Place { id: string; name: string }
+export interface Place { id: string; name: string; floor: string | null; description: string | null; plcDevice: string | null }
 export interface Scenario {
   id: string; cameraId: string; behaviorCode: string; behaviorVersion: string;
   zoneId: string; zonePolygon: number[][]; zoneMode: 'ANY' | 'ALL';

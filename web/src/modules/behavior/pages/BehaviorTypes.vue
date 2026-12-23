@@ -1,76 +1,82 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
-import { http, errorText } from '../../../core/api/http';
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { errorText, http } from '../../../core/api/http';
 import type { Behavior, Page } from '../../../core/api/types';
 import { can } from '../../../core/auth/session';
+import { confirmDanger, toast, toastError } from '../../../core/feedback';
+import { severityLabel } from '../../../core/labels';
+import PaginationBar from '../../../ui/PaginationBar.vue';
+import StateBlock from '../../../ui/StateBlock.vue';
+import StatusPill from '../../../ui/StatusPill.vue';
+import BehaviorForm from '../components/BehaviorForm.vue';
+import BehaviorHistory from '../components/BehaviorHistory.vue';
 
+const pageSize = 10;
 const rows = ref<Behavior[]>([]); const total = ref(0); const page = ref(1);
-const q = ref(''); const active = ref('');
-const error = ref(''); const busy = ref(false);
-const editing = ref<Behavior | null | 'new'>(null);
-const history = ref<Behavior[] | null>(null);
-const historyCode = ref('');
-const draft = reactive({ code: '', nameVi: '', nameEn: '', detectTemplate: 'POSTURE_STATE',
-  severity: 'WARNING', zoneType: '', parameters: '{}', isActive: true });
+const state = ref<'loading' | 'ready' | 'error'>('loading'); const error = ref('');
+const filters = reactive({ q: '', isActive: '' });
+const editing = ref<Behavior | 'new' | null>(null); const history = ref<Behavior | null>(null); const busy = ref('');
+const activeOptions = [['', 'Tất cả'], ['true', 'Đang bật'], ['false', 'Đã tắt']];
+
 async function load() {
+  const params = new URLSearchParams({ page: String(page.value), pageSize: String(pageSize) });
+  if (filters.q.trim()) params.set('q', filters.q.trim());
+  if (filters.isActive) params.set('isActive', filters.isActive);
   try {
-    const params = new URLSearchParams({ page: String(page.value), pageSize: '10' });
-    if (q.value) params.set('q', q.value);
-    if (active.value) params.set('isActive', active.value);
     const { data } = await http.get<Page<Behavior>>(`/alertservice/behaviors?${params}`);
-    rows.value = data.items; total.value = data.total;
-  } catch (cause) { error.value = errorText(cause); }
+    rows.value = data.items; total.value = data.total; state.value = 'ready';
+  } catch (cause) { error.value = errorText(cause); state.value = 'error'; }
 }
-function openEdit(item: Behavior | 'new') {
-  editing.value = item; error.value = '';
-  Object.assign(draft, item === 'new'
-    ? { code: '', nameVi: '', nameEn: '', detectTemplate: 'POSTURE_STATE', severity: 'WARNING',
-        zoneType: '', parameters: '{}', isActive: true }
-    : { code: item.code, nameVi: item.nameVi, nameEn: item.nameEn,
-        detectTemplate: item.detectTemplate, severity: item.severity, zoneType: item.zoneType,
-        parameters: JSON.stringify(item.parameters, null, 2), isActive: item.isActive });
+async function run(item: Behavior, request: () => Promise<unknown>, done: string) {
+  busy.value = item.id;
+  try { await request(); toast(done); await load(); } catch (cause) { toastError(cause); } finally { busy.value = ''; }
 }
-async function save() {
-  if (!editing.value) return;
-  busy.value = true; error.value = '';
-  try {
-    const parameters = JSON.parse(draft.parameters);
-    if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object') throw new Error('Tham số phải là object JSON');
-    const body = { ...draft, parameters };
-    if (editing.value === 'new') await http.post('/alertservice/behaviors', body);
-    else await http.put(`/alertservice/behaviors/${editing.value.id}`, body);
-    editing.value = null; await load();
-  } catch (cause) { error.value = errorText(cause); }
-  finally { busy.value = false; }
-}
-async function clone(item: Behavior) {
-  busy.value = true; error.value = '';
-  try { await http.post(`/alertservice/behaviors/${item.id}/clone`); await load(); }
-  catch (cause) { error.value = errorText(cause); }
-  finally { busy.value = false; }
-}
-async function showHistory(item: Behavior) {
-  error.value = '';
-  try {
-    history.value = (await http.get(`/alertservice/behaviors/${item.id}/history`)).data.items;
-    historyCode.value = item.code;
-  } catch (cause) { error.value = errorText(cause); }
-}
+const clone = (item: Behavior) => run(item, () => http.post(`/alertservice/behaviors/${item.id}/clone`), `Đã nhân bản ${item.nameVi}.`);
 async function deactivate(item: Behavior) {
-  if (!confirm(`Tắt ${item.code} ${item.version}? Cảnh báo mới cho mã này sẽ dừng nếu không còn version bật.`)) return;
-  error.value = '';
-  try { await http.delete(`/alertservice/behaviors/${item.id}`); await load(); }
-  catch (cause) { error.value = errorText(cause); }
+  const yes = await confirmDanger({ title: `Tắt ${item.nameVi}?`, action: 'Tắt hành vi',
+    body: `Phiên bản ${item.version} sẽ ngừng dùng. Nếu không còn phiên bản nào bật, hệ thống sẽ không tạo cảnh báo mới cho hành vi này. Bạn có thể bật lại bằng cách sửa và lưu phiên bản mới.` });
+  if (yes) await run(item, () => http.delete(`/alertservice/behaviors/${item.id}`), `Đã tắt ${item.nameVi}.`);
 }
+let typing = 0;
+watch(filters, () => { window.clearTimeout(typing); typing = window.setTimeout(() => { page.value = 1; load(); }, 300); });
 onMounted(load);
+onUnmounted(() => window.clearTimeout(typing));
 </script>
 
 <template>
-  <section class="page-head"><div><div class="eyebrow">CẤU HÌNH PHÂN TÍCH</div><h1>Danh mục hành vi</h1><p>Quản lý tên, mức độ và lịch sử phiên bản.</p></div><button v-if="can('Behavior.Manage')" class="primary-button" @click="openEdit('new')"><i class="pi pi-plus" /> Thêm hành vi</button></section>
-  <div class="info-box">Sửa tham số tạo version mới trong danh mục; detector chưa tự nhận ngưỡng mới. Cần cập nhật kịch bản và kiểm định AI tại hiện trường.</div>
-  <div v-if="error" class="error-box">{{ error }}</div>
-  <div class="surface"><div class="filter-bar compact"><label>Tìm hành vi<input v-model="q" placeholder="Mã, tên Việt/Anh" @keyup.enter="page = 1; load()" /></label><label>Trạng thái<select v-model="active" @change="page = 1; load()"><option value="">Tất cả</option><option value="true">Bật</option><option value="false">Tắt</option></select></label><button class="primary-button" @click="page = 1; load()">Tìm kiếm</button></div></div>
-  <div class="surface"><div class="card-heading"><h2>Danh mục ({{ total }})</h2><span>Phiên bản mới nhất của mỗi mã</span></div><div class="table-scroll"><table><thead><tr><th>Mã hành vi</th><th>Nhãn</th><th>Tên Việt</th><th>Tên Anh</th><th>Mẫu phát hiện</th><th>Mức độ</th><th>Loại vùng</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody><tr v-for="item in rows" :key="item.id"><td><code>{{ item.code }}</code></td><td>{{ item.isSystem ? 'Hệ thống' : 'Tùy chỉnh' }}</td><td><strong>{{ item.nameVi }}</strong></td><td>{{ item.nameEn }}</td><td>{{ item.detectTemplate }}</td><td><span class="status-pill" :class="item.severity.toLowerCase()">{{ item.severity }}</span></td><td>{{ item.zoneType }}</td><td>{{ item.version }}</td><td><span class="status-pill" :class="item.isActive ? 'ok' : 'muted'">{{ item.isActive ? 'Bật' : 'Tắt' }}</span></td><td class="actions"><button v-if="can('Behavior.Manage')" class="text-button" @click="openEdit(item)">Sửa</button><button class="text-button" @click="showHistory(item)">Lịch sử</button><button v-if="can('Behavior.Manage')" class="text-button" :disabled="busy" @click="clone(item)">Nhân bản</button><button v-if="item.isActive && can('Behavior.Manage')" class="text-button danger" @click="deactivate(item)">Tắt</button></td></tr><tr v-if="!rows.length"><td colspan="10" class="empty">Không có hành vi phù hợp.</td></tr></tbody></table></div><div class="pagination"><span>Trang {{ page }} / {{ Math.max(1, Math.ceil(total / 10)) }}</span><div><button class="secondary-button" :disabled="page <= 1" @click="page--; load()">Trước</button><button class="secondary-button" :disabled="page * 10 >= total" @click="page++; load()">Sau</button></div></div></div>
-  <div v-if="editing" class="modal-backdrop" @click.self="editing = null"><form class="modal" @submit.prevent="save"><div class="card-heading"><h2>{{ editing === 'new' ? 'Thêm hành vi' : `Sửa ${draft.code} · tạo version mới` }}</h2><button type="button" class="icon-button" @click="editing = null"><i class="pi pi-times" /></button></div><label>Mã hành vi<input v-model="draft.code" :readonly="editing !== 'new'" pattern="[A-Z][A-Z0-9_]+" required /></label><div class="form-row"><label>Tên Việt<input v-model="draft.nameVi" required /></label><label>Tên Anh<input v-model="draft.nameEn" required /></label></div><div class="form-row"><label>Mẫu phát hiện<input v-model="draft.detectTemplate" required /></label><label>Loại vùng<input v-model="draft.zoneType" required /></label></div><label>Mức độ<select v-model="draft.severity"><option>INFO</option><option>WARNING</option><option>CRITICAL</option></select></label><label>Tham số JSON<textarea v-model="draft.parameters" rows="5" required /></label><label class="switch-label"><input v-model="draft.isActive" type="checkbox" /> Bật phiên bản mới</label><button class="primary-button" :disabled="busy">Lưu</button></form></div>
-  <div v-if="history" class="modal-backdrop" @click.self="history = null"><div class="modal"><div class="card-heading"><h2>Lịch sử {{ historyCode }}</h2><button class="icon-button" @click="history = null"><i class="pi pi-times" /></button></div><div v-for="item in history" :key="item.id" class="history-item"><strong>{{ item.version }} · {{ item.nameVi }}</strong><span>{{ item.severity }} · {{ item.isActive ? 'Bật' : 'Tắt' }}</span><pre>{{ JSON.stringify(item.parameters, null, 2) }}</pre></div></div></div>
+  <section class="page-head"><div><h1><i class="pi pi-list" aria-hidden="true" />Danh sách hành vi<small v-if="state === 'ready'">({{ total }})</small></h1><p>Các hành vi hệ thống có thể cảnh báo, cùng mức độ và tham số của từng loại.</p></div>
+    <div v-if="can('Behavior.Manage')" class="page-actions"><button type="button" class="btn primary" @click="editing = 'new'"><i class="pi pi-plus" />Thêm hành vi</button></div></section>
+  <div class="card">
+    <div class="bar"><div class="search"><i class="pi pi-search" aria-hidden="true" /><input v-model="filters.q" class="input" type="search" aria-label="Tìm hành vi" placeholder="Tìm theo tên hoặc mã" /></div>
+      <div class="segmented" role="group" aria-label="Lọc theo trạng thái"><button v-for="[value, text] in activeOptions" :key="value" type="button" :aria-pressed="filters.isActive === value" @click="filters.isActive = value">{{ text }}</button></div></div>
+    <StateBlock v-if="state !== 'ready'" :kind="state" :text="error" @retry="load" />
+    <StateBlock v-else-if="!rows.length" kind="empty" icon="pi-list" :title="filters.q || filters.isActive ? 'Không có hành vi nào khớp' : 'Chưa có hành vi nào'" />
+    <template v-else>
+      <div class="table-scroll"><table class="table stack">
+        <thead><tr><th>Mã</th><th>Tên</th><th>Trạng thái</th><th>Mức độ</th><th>Loại vùng</th><th>Mẫu phát hiện</th><th>Phiên bản</th><th>Nguồn</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
+        <tbody><tr v-for="item in rows" :key="item.id">
+          <td data-label="Mã"><code>{{ item.code }}</code></td>
+          <td data-label="Tên"><span><strong>{{ item.nameVi }}</strong> <span class="muted small">{{ item.nameEn }}</span></span></td>
+          <td data-label="Trạng thái"><StatusPill :tone="item.isActive ? 'ok' : 'muted'" :text="item.isActive ? 'Đang bật' : 'Đã tắt'" /></td>
+          <td data-label="Mức độ"><StatusPill v-bind="severityLabel(item.severity)" /></td>
+          <td data-label="Loại vùng">{{ item.zoneType }}</td><td data-label="Mẫu phát hiện">{{ item.detectTemplate }}</td><td data-label="Phiên bản">{{ item.version }}</td><td data-label="Nguồn">{{ item.isSystem ? 'Có sẵn' : 'Tự thêm' }}</td>
+          <td><div class="row-actions">
+            <button v-if="can('Behavior.Manage')" type="button" class="btn small" @click="editing = item">Sửa</button>
+            <button type="button" class="btn small" @click="history = item">Lịch sử</button>
+            <button v-if="can('Behavior.Manage')" type="button" class="btn small" :disabled="busy === item.id" @click="clone(item)">Nhân bản</button>
+            <button v-if="item.isActive && can('Behavior.Manage')" type="button" class="btn small danger" :disabled="busy === item.id" @click="deactivate(item)">Tắt</button>
+          </div></td>
+        </tr></tbody>
+      </table></div>
+      <PaginationBar :page="page" :page-size="pageSize" :total="total" @change="page = $event; load()" />
+    </template>
+  </div>
+  <p class="muted small note">Hiện bộ phát hiện AI chỉ nhận ra hành vi người đang ngồi. Hành vi bạn thêm sẽ có trong danh mục nhưng chưa tạo cảnh báo cho tới khi có bộ phát hiện tương ứng.</p>
+  <BehaviorForm v-if="editing" :behavior="editing === 'new' ? null : editing" @close="editing = null" @saved="editing = null; load()" />
+  <BehaviorHistory v-if="history" :behavior="history" @close="history = null" />
 </template>
+
+<style scoped>
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px; border-bottom: 1px solid var(--line); }
+.note { margin-top: 8px; }
+</style>

@@ -1,367 +1,264 @@
 <script setup lang="ts">
-import axios from 'axios';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { http, errorText, evidenceUrl } from '../../../core/api/http';
-import type { Behavior, Camera, DetectorCapability, Page, Scenario } from '../../../core/api/types';
-import { can } from '../../../core/auth/session';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { errorText, evidenceUrl, http } from '../../../core/api/http';
+import type { Behavior, DetectorCapability, Page, Scenario } from '../../../core/api/types';
+import { can, canOpen } from '../../../core/auth/session';
+import { confirmDanger, toast, toastError } from '../../../core/feedback';
+import { cameras, cameraState, cameraStatus, fleetError, fleetLoaded, isRunning, loadFleet, scenarios, startCamera, stopCamera } from '../../../core/stores/fleet';
+import StateBlock from '../../../ui/StateBlock.vue';
+import StatusPill from '../../../ui/StatusPill.vue';
+import ZoneCanvas from '../components/ZoneCanvas.vue';
+import { useCameraPower } from '../composables/useCameraPower';
+import { usePreviews } from '../composables/usePreviews';
+import { edgesCross, overlapShare, polygonArea, type Point } from '../domain/geometry';
 
-type Point = [number, number];
-const route = useRoute();
-const router = useRouter();
-const cameras = ref<Camera[]>([]);
-const behaviors = ref<Behavior[]>([]);
-const capabilities = ref<DetectorCapability[]>([]);
-const scenarios = ref<Scenario[]>([]);
-const selectedId = ref('');
-const running = ref<string[]>([]);
-const error = ref('');
-const busy = ref(false);
-const togglingBehavior = ref('');
-const editor = ref<{ behavior: Behavior; scenario: Scenario | null } | null>(null);
-const draft = reactive({ zoneId: '', points: [] as Point[] });
-const background = ref('');
+const route = useRoute(); const router = useRouter();
+const manage = computed(() => can('Camera.Manage'));
+const behaviors = ref<Behavior[]>([]); const detectors = ref<DetectorCapability[]>([]);
+const catalog = ref<'loading' | 'ready' | 'error'>('loading'); const catalogError = ref('');
+const busy = ref(false); const highlighted = ref('');
+const { busyIds, start } = useCameraPower();
+
+const camera = computed(() => cameras.value.find(item => item.id === route.query.cameraId) || cameras.value[0]);
+const cameraId = computed(() => camera.value?.id || '');
+const state = computed(() => cameraState(cameraId.value));
+const zones = computed(() => scenarios.value.filter(item => item.cameraId === cameraId.value));
+const zonesOf = (code: string) => zones.value.filter(item => item.behaviorCode === code);
+const detectorFor = (code: string) => detectors.value.find(item => item.behaviorCode === code);
+const drawn = (item: Scenario) => ({ id: item.id, name: item.zoneId, points: item.zonePolygon as Point[], enabled: item.enabled });
+const outside = computed(() => imageSize.width
+  ? zones.value.filter(item => item.zonePolygon.some(([x, y]) => x > imageSize.width || y > imageSize.height)) : []);
+
+// Picture: live while looking, frozen while drawing.
 const imageSize = reactive({ width: 0, height: 0 });
-const previewLoading = ref(false);
-const previewMessage = ref('');
-const frameWarning = ref('');
-const draggingIndex = ref<number | null>(null);
-let ownedBackground = '';
-let previewRequestId = 0;
+const editor = ref<{ behavior: Behavior; scenario: Scenario | null } | null>(null);
+const live = usePreviews(computed(() => !editor.value && state.value === 'live' ? [cameraId.value] : []), ref(1000), false);
+const still = ref(''); const capturing = ref(false); const pictureNote = ref(''); const uploaded = ref(false);
+const picture = computed(() => editor.value ? still.value : live[cameraId.value]);
+function setStill(url: string) { if (still.value) URL.revokeObjectURL(still.value); still.value = url; }
 
-const selectedCamera = computed(() => cameras.value.find(item => item.id === selectedId.value));
-const selectedScenarios = computed(() => scenarios.value.filter(item => item.cameraId === selectedId.value));
-const polygonPoints = computed(() => draft.points.map(([x, y]) => `${x},${y}`).join(' '));
-const markerRadius = computed(() => Math.max(7, imageSize.width / 120));
+const draft = reactive({ zoneId: '', points: [] as Point[] });
+let original = '';
+const dirty = computed(() => !!editor.value && JSON.stringify(draft) !== original);
+const otherZones = computed(() => zones.value.filter(item => item.id !== editor.value?.scenario?.id));
+/** Someone sitting where two active zones meet raises one alert per zone. */
+const clashes = computed(() => !editor.value ? [] : otherZones.value
+  .filter(item => item.enabled && item.behaviorCode === editor.value!.behavior.code)
+  .map(item => ({ ...drawn(item), share: overlapShare(draft.points, item.zonePolygon as Point[]) }))
+  .filter(item => item.share > .005));
+const problem = computed(() => {
+  if (!draft.zoneId.trim()) return 'Hãy đặt tên vùng.';
+  if (otherZones.value.some(item => item.behaviorCode === editor.value?.behavior.code && item.zoneId === draft.zoneId.trim())) return 'Tên này đã dùng cho một vùng khác.';
+  if (!still.value) return 'Cần có hình camera trước khi vẽ.';
+  if (draft.points.length < 3) return `Cần thêm ${3 - draft.points.length} điểm nữa.`;
+  if (polygonArea(draft.points) < 1) return 'Các điểm đang nằm trên một đường thẳng.';
+  if (draft.points.some(([x, y]) => x > imageSize.width || y > imageSize.height)) return 'Vùng vượt ra ngoài hình vì độ phân giải camera đã đổi. Hãy vẽ lại.';
+  return '';
+});
 
-function byBehavior(code: string) {
-  return selectedScenarios.value.filter(item => item.behaviorCode === code);
-}
-function capability(code: string) {
-  return capabilities.value.find(item => item.behaviorCode === code);
-}
-function scenarioBody(item: Scenario, enabled = item.enabled) {
-  return {
-    cameraId: item.cameraId, behaviorCode: item.behaviorCode, behaviorVersion: item.behaviorVersion,
-    zoneId: item.zoneId, zonePolygon: item.zonePolygon, zoneMode: item.zoneMode,
-    detectorUrl: item.detectorUrl, enabled,
-  };
-}
-function behaviorBody(item: Behavior, isActive = item.isActive) {
-  return {
-    code: item.code, nameVi: item.nameVi, nameEn: item.nameEn,
-    detectTemplate: item.detectTemplate, severity: item.severity,
-    zoneType: item.zoneType, parameters: item.parameters, isActive,
-  };
-}
-async function load() {
+async function loadCatalog() {
+  catalog.value = 'loading';
   try {
-    const [cameraResult, behaviorResult, detectorResult, streamResult] = await Promise.all([
-      http.get<Page<Camera>>('/cameraservice/cameras?pageSize=100'),
+    const [behaviorResult, detectorResult] = await Promise.all([
       http.get<Page<Behavior>>('/alertservice/behaviors?pageSize=100'),
       http.get<{ items: DetectorCapability[] }>('/cameraservice/scenarios/detectors'),
-      http.get<{ items: { cameraId: string; running: boolean }[] }>('/detect/sitting/streams')
-        .catch(() => ({ data: { items: [] as { cameraId: string; running: boolean }[] } })),
     ]);
-    cameras.value = cameraResult.data.items;
-    behaviors.value = behaviorResult.data.items;
-    capabilities.value = detectorResult.data.items;
-    running.value = streamResult.data.items.filter(item => item.running).map(item => item.cameraId);
-    const requested = String(route.query.cameraId || '');
-    selectedId.value = cameras.value.some(item => item.id === requested) ? requested : cameras.value[0]?.id || '';
-    await loadScenarios();
-  } catch (cause) { error.value = errorText(cause); }
+    behaviors.value = behaviorResult.data.items; detectors.value = detectorResult.data.items; catalog.value = 'ready';
+  } catch (cause) { catalogError.value = errorText(cause); catalog.value = 'error'; }
 }
-async function loadScenarios() {
-  scenarios.value = selectedId.value
-    ? (await http.get<Page<Scenario>>(`/cameraservice/scenarios?cameraId=${encodeURIComponent(selectedId.value)}&pageSize=100`)).data.items
-    : [];
+/** The worker reads its zones only when it starts. */
+async function applyToWorker() {
+  if (isRunning(cameraId.value)) { await stopCamera(cameraId.value); await startCamera(cameraId.value); }
+  else await loadFleet();
 }
-async function selectCamera() {
-  error.value = '';
-  await router.replace({ query: selectedId.value ? { cameraId: selectedId.value } : {} });
-  try { await loadScenarios(); } catch (cause) { error.value = errorText(cause); }
-}
-async function restartIfRunning() {
-  if (!running.value.includes(selectedId.value)) return;
-  await http.post('/detect/sitting/streams/stop', { cameraId: selectedId.value });
-  await http.post('/detect/sitting/streams/start', { cameraId: selectedId.value });
-}
-async function toggleBehavior(behavior: Behavior, enabled: boolean) {
-  if (!can('Camera.Manage') || busy.value) return;
-  const existing = byBehavior(behavior.code);
-  if (enabled && !existing.length) { await openEditor(behavior); return; }
-  error.value = '';
+const bodyOf = ({ id: _id, ...item }: Scenario, enabled = item.enabled) => ({
+  cameraId: item.cameraId, behaviorCode: item.behaviorCode, behaviorVersion: item.behaviorVersion, zoneId: item.zoneId,
+  zonePolygon: item.zonePolygon, zoneMode: item.zoneMode, detectorUrl: item.detectorUrl, enabled });
+
+async function setEnabled(behavior: Behavior, items: Scenario[], enabled: boolean) {
   busy.value = true;
-  togglingBehavior.value = behavior.code;
   try {
     if (enabled && !behavior.isActive) {
-      if (!can('Behavior.Manage')) {
-        throw new Error('Hành vi đã tắt trong danh mục. Cần quyền Behavior.Manage để bật lại.');
-      }
-      const { data: activeBehavior } = await http.put<Behavior>(
-        `/alertservice/behaviors/${behavior.id}`, behaviorBody(behavior, true));
-      behaviors.value = behaviors.value.map(item => item.code === behavior.code ? activeBehavior : item);
+      if (!can('Behavior.Manage')) throw new Error('Hành vi này đã tắt trong danh mục. Nhờ người có quyền quản lý danh mục bật lại.');
+      const { id, version: _version, isSystem: _system, ...body } = behavior;
+      await http.put(`/alertservice/behaviors/${id}`, { ...body, isActive: true });
+      await loadCatalog();
     }
-    for (const item of existing) {
-      if (item.enabled !== enabled) {
-        await http.put(`/cameraservice/scenarios/${item.id}`, scenarioBody(item, enabled));
-      }
-    }
-    await restartIfRunning();
-    await loadScenarios();
-  } catch (cause) { error.value = errorText(cause); await loadScenarios(); }
-  finally { busy.value = false; togglingBehavior.value = ''; }
+    for (const item of items) if (item.enabled !== enabled) await http.put(`/cameraservice/scenarios/${item.id}`, bodyOf(item, enabled));
+    await applyToWorker();
+    toast(enabled ? 'Đã bật giám sát.' : 'Đã tắt giám sát.');
+  } catch (cause) { toastError(cause); await loadFleet(); }
+  finally { busy.value = false; }
 }
-function clearBackground() {
-  if (ownedBackground) URL.revokeObjectURL(ownedBackground);
-  ownedBackground = '';
-  background.value = '';
-  imageSize.width = 0;
-  imageSize.height = 0;
-  frameWarning.value = '';
-}
-function closeEditor() {
-  previewRequestId++;
-  previewLoading.value = false;
-  editor.value = null;
-  draggingIndex.value = null;
-  clearBackground();
-}
-async function captureFrame() {
-  if (!editor.value || !selectedId.value || previewLoading.value) return;
-  const cameraId = selectedId.value;
-  const requestId = ++previewRequestId;
-  previewLoading.value = true;
-  previewMessage.value = '';
+
+async function capture() {
+  const wanted = cameraId.value;
+  capturing.value = true; pictureNote.value = '';
   try {
     for (let attempt = 0; attempt < 12; attempt++) {
-      if (requestId !== previewRequestId || !editor.value) return;
       try {
-        // The editor uses a clean frame; the monitor uses the annotated preview.
-        const url = await evidenceUrl(`/detect/sitting/streams/${cameraId}/preview?overlay=false`);
-        if (requestId !== previewRequestId || !editor.value || selectedId.value !== cameraId) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        if (ownedBackground) URL.revokeObjectURL(ownedBackground);
-        ownedBackground = url;
-        background.value = url;
+        const url = await evidenceUrl(`/detect/sitting/streams/${wanted}/preview?overlay=false`);
+        if (editor.value && cameraId.value === wanted) { setStill(url); uploaded.value = false; } else URL.revokeObjectURL(url);
         return;
-      } catch (cause) {
-        if (!axios.isAxiosError(cause) || cause.response?.status !== 404) {
-          previewMessage.value = errorText(cause);
-          return;
-        }
-        await new Promise<void>(resolve => window.setTimeout(resolve, 750));
-      }
+      } catch { await new Promise(resolve => window.setTimeout(resolve, 750)); }
+      if (!editor.value || cameraId.value !== wanted) return;
     }
-    previewMessage.value = 'Camera chưa gửi khung hình. Kiểm tra RTSP rồi thử lấy ảnh lại.';
-  } finally {
-    if (requestId === previewRequestId) previewLoading.value = false;
-  }
+    pictureNote.value = 'Camera chưa gửi hình. Kiểm tra kết nối camera rồi thử lại.';
+  } finally { capturing.value = false; }
 }
-async function openEditor(behavior: Behavior, scenario: Scenario | null = null) {
-  if (!can('Camera.Manage') || !capability(behavior.code)) return;
-  closeEditor();
-  error.value = '';
-  editor.value = { behavior, scenario };
-  draft.zoneId = scenario?.zoneId || `zone-${byBehavior(behavior.code).length + 1}`;
-  draft.points = scenario?.zonePolygon.map(([x, y]) => [x, y] as Point) || [];
-  if (running.value.includes(selectedId.value)) await captureFrame();
-  else previewMessage.value = 'Bật camera để lấy khung hình và đặt các điểm vùng.';
+async function startAndCapture() { if (camera.value) { await start(camera.value); await capture(); } }
+function upload(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (input.files?.[0]) { setStill(URL.createObjectURL(input.files[0])); uploaded.value = true; pictureNote.value = ''; }
+  input.value = '';
 }
-function uploadImage(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  previewRequestId++;
-  previewLoading.value = false;
-  clearBackground();
-  ownedBackground = URL.createObjectURL(file);
-  background.value = ownedBackground;
-  previewMessage.value = '';
+function freeName(code: string) {
+  const used = zonesOf(code).map(item => item.zoneId);
+  let number = used.length + 1;
+  while (used.includes(`Vùng ${number}`)) number++;
+  return `Vùng ${number}`;
 }
-function onImageLoad(event: Event) {
-  const image = event.target as HTMLImageElement;
-  if (imageSize.width && imageSize.height && draft.points.length &&
-      (imageSize.width !== image.naturalWidth || imageSize.height !== image.naturalHeight)) {
-    frameWarning.value = 'Độ phân giải ảnh đã đổi. Hãy vẽ lại vùng để tọa độ khớp camera.';
-  }
-  imageSize.width = image.naturalWidth;
-  imageSize.height = image.naturalHeight;
+function openEditor(behavior: Behavior, scenario: Scenario | null = null) {
+  editor.value = { behavior, scenario }; pictureNote.value = '';
+  draft.zoneId = scenario?.zoneId || freeName(behavior.code);
+  draft.points = (scenario?.zonePolygon || []).map(([x, y]) => [x, y] as Point);
+  original = JSON.stringify(draft);
+  if (isRunning(cameraId.value)) capture();
 }
-function imagePoint(event: MouseEvent | PointerEvent, svg: SVGSVGElement): Point {
-  const rect = svg.getBoundingClientRect();
-  return [
-    Math.max(0, Math.min(imageSize.width,
-      Math.round((event.clientX - rect.left) * imageSize.width / rect.width))),
-    Math.max(0, Math.min(imageSize.height,
-      Math.round((event.clientY - rect.top) * imageSize.height / rect.height))),
-  ];
+function closeEditor() { editor.value = null; uploaded.value = false; setStill(''); }
+async function mayDiscard() {
+  return !dirty.value || await confirmDanger({ title: 'Bỏ vùng đang vẽ?', body: 'Các thay đổi chưa lưu sẽ mất.', action: 'Bỏ thay đổi' });
 }
-function addPoint(event: MouseEvent) {
-  if (!imageSize.width || !imageSize.height || event.target !== event.currentTarget) return;
-  draft.points.push(imagePoint(event, event.currentTarget as SVGSVGElement));
-}
-function startDrag(event: PointerEvent, index: number) {
-  draggingIndex.value = index;
-  (event.currentTarget as SVGCircleElement).setPointerCapture(event.pointerId);
-}
-function movePoint(event: PointerEvent) {
-  if (draggingIndex.value === null || !imageSize.width || !imageSize.height) return;
-  draft.points[draggingIndex.value] = imagePoint(event, event.currentTarget as SVGSVGElement);
-}
-function stopDrag() { draggingIndex.value = null; }
-function validArea(points: Point[]) {
-  return Math.abs(points.reduce((sum, [x, y], i) => {
-    const [nextX, nextY] = points[(i + 1) % points.length];
-    return sum + x * nextY - nextX * y;
-  }, 0)) > 1;
-}
-async function saveZone() {
-  if (!editor.value || !selectedId.value) return;
-  if (!background.value || frameWarning.value) {
-    error.value = 'Hãy lấy khung hình đúng độ phân giải camera và vẽ lại vùng.';
-    return;
-  }
-  if (draft.points.length < 3 || !validArea(draft.points)) {
-    error.value = 'Vùng cần ít nhất ba điểm không thẳng hàng.';
-    return;
-  }
+async function cancel() { if (await mayDiscard()) closeEditor(); }
+async function save() {
+  if (!editor.value || problem.value) return;
   const { behavior, scenario } = editor.value;
-  const detector = capability(behavior.code);
-  if (!detector) return;
-  const zoneId = draft.zoneId.trim();
-  if (!zoneId) { error.value = 'Hãy đặt tên vùng.'; return; }
-  if (selectedScenarios.value.some(item =>
-    item.id !== scenario?.id && item.behaviorCode === behavior.code && item.zoneId === zoneId)) {
-    error.value = 'Tên vùng đã dùng cho hành vi này.';
-    return;
-  }
   busy.value = true;
-  error.value = '';
   try {
-    const body = {
-      cameraId: selectedId.value, behaviorCode: behavior.code,
-      behaviorVersion: scenario?.behaviorVersion || behavior.version, zoneId,
-      zonePolygon: draft.points, zoneMode: 'ANY', detectorUrl: detector.detectorUrl,
-      enabled: scenario?.enabled ?? true,
-    };
-    if (scenario) await http.put(`/cameraservice/scenarios/${scenario.id}`, body);
-    else await http.post('/cameraservice/scenarios', body);
-    await restartIfRunning();
-    await loadScenarios();
+    const body = { cameraId: cameraId.value, behaviorCode: behavior.code, behaviorVersion: scenario?.behaviorVersion || behavior.version,
+      zoneId: draft.zoneId.trim(), zonePolygon: draft.points, zoneMode: 'ANY', detectorUrl: detectorFor(behavior.code)!.detectorUrl,
+      enabled: scenario?.enabled ?? true };
+    if (scenario) await http.put(`/cameraservice/scenarios/${scenario.id}`, body); else await http.post('/cameraservice/scenarios', body);
     closeEditor();
-  } catch (cause) { error.value = errorText(cause); await loadScenarios(); }
+    toast(`Đã lưu ${body.zoneId}.`);
+    await applyToWorker();
+  } catch (cause) { toastError(cause); await loadFleet(); }
   finally { busy.value = false; }
 }
-async function removeZone(item: Scenario) {
-  if (!confirm(`Xóa vùng ${item.zoneId} của ${item.behaviorCode}?`)) return;
+async function remove(item: Scenario) {
+  if (!await confirmDanger({ title: `Xóa ${item.zoneId}?`, action: 'Xóa vùng', body: 'Hệ thống sẽ thôi theo dõi vùng này. Cảnh báo đã ghi vẫn được giữ.' })) return;
   busy.value = true;
-  error.value = '';
-  try {
-    await http.delete(`/cameraservice/scenarios/${item.id}`);
-    await restartIfRunning();
-    await loadScenarios();
-  } catch (cause) { error.value = errorText(cause); await loadScenarios(); }
+  try { await http.delete(`/cameraservice/scenarios/${item.id}`); toast(`Đã xóa ${item.zoneId}.`); await applyToWorker(); }
+  catch (cause) { toastError(cause); await loadFleet(); }
   finally { busy.value = false; }
 }
-async function startPreview() {
-  if (!selectedId.value) return;
-  busy.value = true;
-  error.value = '';
-  try {
-    await http.post('/detect/sitting/streams/start', { cameraId: selectedId.value });
-    if (!running.value.includes(selectedId.value)) running.value.push(selectedId.value);
-    if (editor.value) await captureFrame();
-  } catch (cause) { error.value = errorText(cause); }
-  finally { busy.value = false; }
+async function chooseCamera(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  if (await mayDiscard()) { closeEditor(); router.replace({ query: { cameraId: select.value } }); } else select.value = cameraId.value;
 }
-watch(() => route.query.cameraId, async value => {
-  if (cameras.value.some(item => item.id === value) && selectedId.value !== value) {
-    selectedId.value = String(value);
-    await loadScenarios();
-  }
-});
-onMounted(load);
-onUnmounted(closeEditor);
+function warnUnload(event: BeforeUnloadEvent) { if (dirty.value) event.preventDefault(); }
+watch(cameraId, () => { imageSize.width = imageSize.height = 0; closeEditor(); });
+onBeforeRouteLeave(mayDiscard);
+onMounted(() => { loadCatalog(); window.addEventListener('beforeunload', warnUnload); });
+onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); closeEditor(); });
 </script>
 
 <template>
   <section class="page-head">
-    <div><div class="eyebrow">CẤU HÌNH PHÂN TÍCH</div><h1>Kịch bản & Camera AI</h1><p>Chọn hành vi và đặt từng điểm vùng lên khung hình camera.</p></div>
-    <RouterLink class="secondary-button" to="/camera-management">Quản lý camera</RouterLink>
+    <div><h1><i class="pi pi-pencil" aria-hidden="true" />Vùng trên hình camera</h1><p>Vẽ lên hình camera nơi cần theo dõi. Hệ thống chỉ báo khi có người vi phạm bên trong vùng.</p></div>
+    <label v-if="cameras.length" class="field camera-select">Camera<select class="input" :value="cameraId" @change="chooseCamera"><option v-for="item in cameras" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
   </section>
-  <div v-if="error" class="error-box" role="alert">{{ error }}</div>
-  <div v-if="!cameras.length" class="info-box">Chưa có camera. <RouterLink to="/camera-management">Thêm camera</RouterLink> trước khi cấu hình kịch bản.</div>
-  <template v-else>
-    <div class="surface filter-bar compact">
-      <label>Camera<select v-model="selectedId" @change="selectCamera"><option v-for="camera in cameras" :key="camera.id" :value="camera.id">{{ camera.name }}</option></select></label>
-      <span class="status-pill" :class="running.includes(selectedId) ? 'ok' : 'muted'">{{ running.includes(selectedId) ? 'Luồng đang chạy' : 'Luồng chưa chạy' }}</span>
-      <button v-if="can('Camera.Manage') && !running.includes(selectedId)" class="secondary-button" :disabled="busy" @click="startPreview">Bật camera</button>
-    </div>
-    <div class="info-box">Camera mới chưa gán hành vi nào. Mỗi hành vi có thể có nhiều vùng. Chỉ mục có detector đã đăng ký mới bật được; thêm mục trong Danh mục hành vi chưa tạo ra model AI.</div>
-    <div class="surface">
-      <div class="card-heading"><h2>Hành vi của {{ selectedCamera?.name }}</h2><span>{{ selectedScenarios.filter(item => item.enabled).length }} vùng đang bật</span></div>
-      <div class="table-scroll"><table>
-        <thead><tr><th>Giám sát</th><th>Hành vi</th><th>Detector</th><th>Vùng đã tạo</th><th>Thao tác</th></tr></thead>
-        <tbody>
-          <tr v-for="behavior in behaviors" :key="behavior.code">
-            <td><button type="button" class="scenario-toggle" :class="{ enabled: byBehavior(behavior.code).some(item => item.enabled) }" :disabled="!can('Camera.Manage') || busy || (!capability(behavior.code) && !byBehavior(behavior.code).some(item => item.enabled)) || (!behavior.isActive && !can('Behavior.Manage') && !byBehavior(behavior.code).some(item => item.enabled))" :aria-pressed="byBehavior(behavior.code).some(item => item.enabled)" :title="!behavior.isActive ? 'Bật lại hành vi trong danh mục rồi bật các vùng' : ''" @click="toggleBehavior(behavior, !byBehavior(behavior.code).some(item => item.enabled))"><span aria-hidden="true" />{{ togglingBehavior === behavior.code ? 'Đang lưu…' : byBehavior(behavior.code).some(item => item.enabled) ? 'Bật' : !behavior.isActive ? 'Bật lại' : 'Tắt' }}</button></td>
-            <td><strong>{{ behavior.nameVi }}</strong><small>{{ behavior.code }} · {{ behavior.version }}{{ behavior.isActive ? '' : ' · đã tắt trong danh mục' }}</small></td>
-            <td><span class="status-pill" :class="capability(behavior.code) ? 'ok' : 'muted'">{{ capability(behavior.code) ? 'Đã đăng ký' : 'Chưa có detector' }}</span></td>
-            <td>
-              <div v-for="item in byBehavior(behavior.code)" :key="item.id" class="zone-line">
-                <span>{{ item.zoneId }} <small>({{ item.enabled ? 'bật' : 'tắt' }})</small></span>
-                <button v-if="can('Camera.Manage')" class="text-button" @click="openEditor(behavior, item)">Sửa vùng</button>
-                <button v-if="can('Camera.Manage')" class="text-button danger" :disabled="busy" @click="removeZone(item)">Xóa</button>
-              </div>
-              <span v-if="!byBehavior(behavior.code).length" class="subtle">Chưa có vùng</span>
-            </td>
-            <td><button v-if="can('Camera.Manage') && behavior.isActive && capability(behavior.code)" class="text-button" @click="openEditor(behavior)">+ Thêm vùng</button></td>
-          </tr>
-          <tr v-if="!behaviors.length"><td colspan="5" class="empty">Danh mục hành vi chưa có mục nào.</td></tr>
-        </tbody>
-      </table></div>
-    </div>
-  </template>
 
-  <div v-if="editor" class="modal-backdrop" @click.self="closeEditor">
-    <form class="modal zone-modal" @submit.prevent="saveZone">
-      <div class="card-heading">
-        <h2>{{ editor.scenario ? 'Sửa vùng' : 'Thêm vùng' }} · {{ editor.behavior.nameVi }}</h2>
-        <button type="button" class="icon-button" aria-label="Đóng" @click="closeEditor"><i class="pi pi-times" /></button>
+  <div v-if="!camera" class="card">
+    <StateBlock v-if="!fleetLoaded" kind="loading" title="Đang tải camera…" />
+    <StateBlock v-else-if="fleetError" kind="error" :text="fleetError" @retry="loadFleet" />
+    <StateBlock v-else kind="empty" icon="pi-camera" title="Chưa có camera để vẽ vùng" text="Thêm camera trước, rồi quay lại đây."><RouterLink v-if="manage" class="btn primary" to="/camera-management?add=1">Thêm camera</RouterLink></StateBlock>
+  </div>
+
+  <div v-else class="layout">
+    <section class="picture-card" aria-label="Hình camera">
+      <ZoneCanvas v-if="picture" :image="picture" :zones="(editor ? otherZones : zones).map(drawn)" :draft="editor ? draft.points : null" :clashes="clashes" :highlighted="highlighted"
+                  @update:draft="draft.points = $event" @size="(width, height) => { imageSize.width = width; imageSize.height = height; }" />
+      <div v-else class="no-picture finder">
+        <template v-if="state === 'stopped'"><strong>Camera đang dừng</strong><p>Bật camera để lấy hình.</p>
+          <button v-if="manage" type="button" class="btn primary" :disabled="busyIds.length > 0" @click="editor ? startAndCapture() : start(camera)"><i class="pi pi-play" />Bật camera</button></template>
+        <template v-else-if="state === 'unreachable' || pictureNote"><strong>Chưa có hình từ camera</strong><p>{{ pictureNote || 'Không kết nối được camera. Kiểm tra lại địa chỉ và mật khẩu.' }}</p>
+          <button v-if="editor && state === 'live'" type="button" class="btn" @click="capture">Lấy hình lại</button>
+          <RouterLink v-else-if="manage" class="btn" :to="{ path: '/camera-management', query: { edit: cameraId } }">Kiểm tra kết nối</RouterLink></template>
+        <template v-else><i class="pi pi-spinner pi-spin" aria-hidden="true" /><strong>Đang lấy hình từ camera…</strong></template>
       </div>
-      <div class="form-row"><label>Tên vùng<input v-model="draft.zoneId" maxlength="80" required /></label><span class="subtle">zoneMode: ANY</span></div>
-      <div class="form-row zone-source-actions">
-        <button v-if="!running.includes(selectedId)" type="button" class="secondary-button" :disabled="busy" @click="startPreview">Bật camera và lấy khung hình</button>
-        <button v-else type="button" class="secondary-button" :disabled="previewLoading" @click="captureFrame">{{ previewLoading ? 'Đang lấy khung hình...' : 'Chụp khung hình mới' }}</button>
-        <span class="subtle">Ảnh được giữ cố định khi vẽ; chỉ lưu tọa độ, không tải ảnh lên server.</span>
+      <div v-if="editor" class="tools">
+        <button type="button" class="btn small" :disabled="!draft.points.length" @click="draft.points = draft.points.slice(0, -1)"><i class="pi pi-undo" />Bỏ điểm cuối</button>
+        <button type="button" class="btn small" :disabled="!draft.points.length" @click="draft.points = []"><i class="pi pi-eraser" />Vẽ lại</button>
+        <button v-if="state === 'live'" type="button" class="btn small" :disabled="capturing" @click="capture"><i class="pi pi-camera" />{{ capturing ? 'Đang lấy hình…' : 'Lấy hình mới' }}</button>
+        <label class="btn small upload"><i class="pi pi-image" />Dùng ảnh có sẵn<input type="file" accept="image/*" class="sr-only" @change="upload" /></label>
       </div>
-      <p v-if="previewMessage" class="info-box">{{ previewMessage }}</p>
-      <p v-if="frameWarning" class="error-box">{{ frameWarning }}</p>
-      <div v-if="background" class="zone-canvas">
-        <img :src="background" alt="Khung hình camera để đặt điểm vùng" @load="onImageLoad" />
-        <svg v-if="imageSize.width && imageSize.height" :viewBox="`0 0 ${imageSize.width} ${imageSize.height}`" preserveAspectRatio="none"
-             aria-label="Nhấp để thêm điểm vùng, kéo điểm để chỉnh" @click="addPoint" @pointermove="movePoint" @pointerup="stopDrag" @pointercancel="stopDrag">
-          <polygon v-if="draft.points.length >= 3" :points="polygonPoints" />
-          <polyline :points="polygonPoints" />
-          <template v-for="([x, y], index) in draft.points" :key="index">
-            <circle :cx="x" :cy="y" :r="markerRadius" @pointerdown.stop.prevent="startDrag($event, index)" @click.stop />
-            <text class="zone-point-label" :x="x + markerRadius" :y="y - markerRadius" :font-size="markerRadius * 2">{{ index + 1 }}</text>
-          </template>
-        </svg>
+    </section>
+
+    <form v-if="editor" class="card side" @submit.prevent="save">
+      <div class="card-head"><h2>{{ editor.scenario ? 'Sửa vùng' : 'Thêm vùng' }}</h2></div>
+      <div class="card-body stack">
+        <p>Theo dõi: <strong>{{ editor.behavior.nameVi }}</strong></p>
+        <label class="field">Tên vùng<input v-model="draft.zoneId" class="input" maxlength="80" placeholder="Ví dụ: Lối đi cửa chính" required /></label>
+        <div v-if="draft.points.length < 3" class="guide"><strong>Cách vẽ</strong><ol><li>Bấm lên hình để đặt từng góc của vùng.</li><li>Kéo chấm trắng để chỉnh góc.</li><li>Kéo chấm nhỏ giữa cạnh để thêm góc mới.</li></ol></div>
+        <div v-if="clashes.length" class="notice critical" role="alert"><i class="pi pi-clone" /><div><strong>Trùng với {{ clashes.map(item => `${item.name} (${Math.max(1, Math.round(item.share * 100))}%)`).join(', ') }}.</strong> Một người ngồi ở phần sọc đỏ sẽ sinh {{ clashes.length + 1 }} cảnh báo cho cùng một lần. Hãy kéo các vùng tách ra.</div></div>
+        <div v-if="edgesCross(draft.points)" class="notice warning" role="alert"><i class="pi pi-exclamation-triangle" /><div>Các cạnh đang cắt nhau nên có chỗ sẽ không được theo dõi. Hãy kéo các góc cho cạnh không chéo.</div></div>
+        <p v-if="uploaded" class="muted small">Bạn đang dùng ảnh có sẵn. Ảnh phải chụp từ chính camera này, cùng góc nhìn và độ phân giải. Ảnh chỉ mở trên máy bạn, không gửi lên máy chủ.</p>
       </div>
-      <div v-else class="info-box">Chưa có khung hình. Bật camera hoặc chọn ảnh chụp từ chính camera bên dưới.</div>
-      <p class="subtle">Nhấp các đỉnh theo thứ tự trên ảnh; kéo một điểm để sửa. Tọa độ lưu theo độ phân giải gốc {{ imageSize.width && imageSize.height ? `${imageSize.width} × ${imageSize.height}` : 'của camera' }}.</p>
-      <label>Ảnh chụp từ chính camera (khi RTSP chưa sẵn sàng)<input type="file" accept="image/*" @change="uploadImage" /></label>
-      <p class="subtle">Ảnh tải từ máy phải cùng độ phân giải và góc nhìn với luồng camera sẽ giám sát.</p>
-      <div class="form-row zone-controls">
-        <span>{{ draft.points.length }} điểm</span>
-        <button type="button" class="secondary-button" :disabled="!draft.points.length" @click="draft.points.pop()">Lùi một điểm</button>
-        <button type="button" class="secondary-button" :disabled="!draft.points.length" @click="draft.points = []; frameWarning = ''">Vẽ lại</button>
-      </div>
-      <button class="primary-button" :disabled="busy || !background || !!frameWarning || draft.points.length < 3">Lưu vùng</button>
+      <footer><span class="muted small" role="status">{{ problem || `${draft.points.length} góc, sẵn sàng lưu.` }}</span>
+        <button type="button" class="btn" @click="cancel">Hủy</button><button class="btn primary" :disabled="busy || !!problem">{{ busy ? 'Đang lưu…' : clashes.length ? 'Vẫn lưu vùng' : 'Lưu vùng' }}</button></footer>
     </form>
+
+    <aside v-else class="side" aria-label="Hành vi và vùng">
+      <div class="card state-row"><span>Tình trạng camera</span><StatusPill v-bind="cameraStatus(cameraId)" /></div>
+      <div v-if="outside.length" class="notice warning" role="alert"><i class="pi pi-exclamation-triangle" /><div>{{ outside.map(item => item.zoneId).join(', ') }} vượt ra ngoài hình vì độ phân giải camera đã đổi. Hãy sửa lại vùng.</div></div>
+      <div v-if="catalog !== 'ready' && !behaviors.length" class="card"><StateBlock :kind="catalog === 'error' ? 'error' : 'loading'" :text="catalogError" @retry="loadCatalog" /></div>
+      <div v-else-if="!behaviors.length" class="card"><StateBlock kind="empty" title="Danh mục hành vi đang trống" text="Thêm hành vi trong Danh mục hành vi trước." /></div>
+      <section v-for="behavior in behaviors" :key="behavior.code" class="card behavior">
+        <div class="card-head"><h2>{{ behavior.nameVi }}</h2>
+          <button v-if="manage && zonesOf(behavior.code).length > 1" type="button" class="link" :disabled="busy" @click="setEnabled(behavior, zonesOf(behavior.code), !zonesOf(behavior.code).some(item => item.enabled))">{{ zonesOf(behavior.code).some(item => item.enabled) ? 'Tắt tất cả' : 'Bật tất cả' }}</button></div>
+        <p v-if="!detectorFor(behavior.code)" class="line muted">Hệ thống chưa nhận diện được hành vi này, nên chưa vẽ vùng được.</p>
+        <p v-else-if="!behavior.isActive" class="line muted">Đang tắt trong <RouterLink v-if="canOpen('Behavior.Read')" class="link" to="/behaviors">Danh mục hành vi</RouterLink><template v-else>danh mục hành vi</template>.</p>
+        <ul>
+          <li v-for="item in zonesOf(behavior.code)" :key="item.id" @mouseenter="highlighted = item.id" @mouseleave="highlighted = ''">
+            <label class="switch"><input type="checkbox" :checked="item.enabled" :disabled="!manage || busy || (!item.enabled && !detectorFor(behavior.code))" @change="setEnabled(behavior, [item], !item.enabled)" /><span>{{ item.zoneId }}<small class="muted">{{ item.enabled ? 'Đang theo dõi' : 'Đang tắt' }}</small></span></label>
+            <span v-if="manage" class="zone-actions"><button v-if="detectorFor(behavior.code)" type="button" class="icon-btn" :aria-label="`Sửa ${item.zoneId}`" title="Sửa vùng" @click="openEditor(behavior, item)"><i class="pi pi-pencil" /></button><button type="button" class="icon-btn" :aria-label="`Xóa ${item.zoneId}`" title="Xóa vùng" :disabled="busy" @click="remove(item)"><i class="pi pi-trash" /></button></span>
+          </li>
+        </ul>
+        <div v-if="manage && detectorFor(behavior.code) && behavior.isActive" class="line"><p v-if="!zonesOf(behavior.code).length" class="muted">Chưa có vùng nào, nên camera này chưa phát hiện được gì.</p><button type="button" class="btn block" :class="{ primary: !zonesOf(behavior.code).length }" @click="openEditor(behavior)"><i class="pi pi-plus" />Thêm vùng</button></div>
+      </section>
+    </aside>
   </div>
 </template>
+
+<style scoped>
+.camera-select { width: min(300px, 100%); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 10px; align-items: start; }
+.picture-card { position: sticky; top: var(--sticky-top); overflow: hidden; border-radius: var(--radius); background: var(--wall-2); }
+.no-picture { aspect-ratio: 16 / 9; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 30px; text-align: center; background: var(--wall); color: var(--wall-ink); }
+.no-picture p { color: var(--wall-slate); max-width: 44ch; }
+.no-picture .btn { position: relative; z-index: 1; margin-top: 6px; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; }
+.tools .btn { background: transparent; border-color: #ffffff2e; color: var(--wall-ink); }
+.tools .btn:hover:not(:disabled) { background: #ffffff14; }
+.upload { cursor: pointer; } .upload:focus-within { outline: 3px solid var(--brand); }
+.side { display: grid; gap: 10px; }
+.side .card + .card, .side .notice { margin: 0; }
+form.side { gap: 0; }
+.stack { display: grid; gap: 10px; }
+.guide { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: .9rem; }
+.guide ol { margin: 6px 0 0; padding-left: 14px; }
+form footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+form footer > span { flex: 1 0 100%; }
+.state-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 12px; font-size: .92rem; font-weight: 600; }
+.line { padding: 10px 12px; display: grid; gap: 10px; }
+p.line { display: block; }
+aside ul { margin: 0; padding: 0; list-style: none; }
+aside li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 10px 12px; border-bottom: 1px solid var(--line); }
+aside li:hover { background: var(--surface-hover); }
+aside li .switch { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+aside li small { display: block; font-weight: 500; }
+.zone-actions { display: flex; flex: none; }
+@media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .picture-card { position: static; } }
+</style>

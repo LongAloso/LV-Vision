@@ -1,99 +1,142 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
-import { http } from '../core/api/http';
-import type { Notification } from '../core/api/types';
-import { logout, session } from '../core/auth/session';
-import { receiveAlert, receiveCamera, receiveNotification, liveNotification } from '../core/websocket/live';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { canOpen, logout, session } from '../core/auth/session';
+import { cameras, detectorDown, fleetError, fleetLoaded, watchedCount, startFleetPolling, stopFleetPolling } from '../core/stores/fleet';
+import { theme, toggleTheme } from '../core/theme';
+import { receiveAlert, receiveCamera, receiveNotification } from '../core/websocket/live';
 import { useWebSocket } from '../core/websocket/useWebSocket';
+import BrandMark from '../ui/BrandMark.vue';
+import { navGroups, tabPaths } from './navigation';
+import NoticeBell from './NoticeBell.vue';
+import SideMenu from './SideMenu.vue';
+import UserMenu from './UserMenu.vue';
 
-const router = useRouter();
-const notices = ref<Notification[]>([]);
-const unread = ref(0);
-const bellOpen = ref(false);
+const route = useRoute(); const router = useRouter();
 const menuOpen = ref(false);
-const groups = [
-  { title: 'GIÁM SÁT', items: [
-    ['Giám sát camera', '/cameras', 'pi-video'], ['Sự kiện & cảnh báo', '/alerts', 'pi-exclamation-circle'],
-    ['Hành động khắc phục', '/remediations', 'pi-check-square'], ['Giám sát quy trình', '', 'pi-sitemap'] ] },
-  { title: 'BÁO CÁO & TRA CỨU', items: [
-    ['Tổng quan an toàn', '/safety-overview', 'pi-chart-bar'], ['Báo cáo thống kê', '/statistics', 'pi-chart-line'],
-    ['Lịch sử FaceID', '', 'pi-id-card'], ['Kết quả Pattern', '', 'pi-search'] ] },
-  { title: 'CẤU HÌNH PHÂN TÍCH', items: [
-    ['Kịch bản & Camera AI', '/scenarios', 'pi-sliders-h'], ['Danh mục hành vi', '/behaviors', 'pi-list'],
-    ['Thiết kế quy trình', '', 'pi-share-alt'] ] },
-  { title: 'THIẾT BỊ & VỊ TRÍ', items: [
-    ['Camera', '/camera-management', 'pi-camera'], ['Địa điểm', '', 'pi-map-marker'], ['Thiết bị PLC', '', 'pi-bolt'] ] },
-  { title: 'AI & NHẬN DIỆN', items: [
-    ['Nền tảng phân tích AI', '', 'pi-sparkles'], ['Nhận dạng nhân viên', '', 'pi-users'], ['Mẫu Pattern', '', 'pi-images'] ] },
-  { title: 'QUẢN TRỊ HỆ THỐNG', items: [
-    ['Tình trạng hệ thống', '/system', 'pi-server'], ['Người dùng', '', 'pi-user'],
-    ['Vai trò & Quyền hạn', '', 'pi-lock'], ['Nhật ký thao tác', '', 'pi-history'],
-    ['Trung tâm hướng dẫn', '', 'pi-question-circle'] ] },
-] as const;
+const groups = computed(() => navGroups
+  .map(group => ({ ...group, items: group.items.filter(item => canOpen(item.permission)) }))
+  .filter(group => group.items.length));
+/** The pages next to the current one, as tabs above the content. */
+const currentGroup = computed(() => groups.value.find(group => group.items.some(item => item.to === route.path)));
+const folded = ref(localStorage.getItem('lv-vision-menu') === 'closed');
+const menu = ref<InstanceType<typeof SideMenu> | null>(null);
+const searchBox = ref<HTMLInputElement | null>(null); const search = ref('');
+const tabs = computed(() => groups.value.flatMap(group => group.items).filter(item => tabPaths.includes(item.to)));
+const watching = computed(() => {
+  if (!fleetLoaded.value) return { tone: 'muted', text: 'Đang kiểm tra camera…' };
+  if (fleetError.value || detectorDown.value) return { tone: 'critical', text: 'Mất kết nối dịch vụ camera' };
+  if (!cameras.value.length) return { tone: 'muted', text: 'Chưa có camera' };
+  const text = `${watchedCount.value}/${cameras.value.length} camera đang giám sát`;
+  return { tone: watchedCount.value === cameras.value.length ? 'ok' : watchedCount.value ? 'warning' : 'critical', text };
+});
+function toggleMenu() { folded.value = !folded.value; localStorage.setItem('lv-vision-menu', folded.value ? 'closed' : 'open'); }
+function findAlerts() {
+  const q = search.value.trim();
+  if (q) { router.push({ path: '/alerts', query: { q } }); search.value = ''; searchBox.value?.blur(); }
+}
+function shortcut(event: KeyboardEvent) {
+  if (document.querySelector('dialog[open]')) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && searchBox.value?.offsetParent) { event.preventDefault(); searchBox.value.focus(); }
+  const typing = (event.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
+  if (event.key === '/' && !typing && !event.ctrlKey && !folded.value) { event.preventDefault(); menu.value?.focusSearch(); }
+}
 let sockets: { stop: () => void }[] = [];
-async function refreshNotices() {
-  try {
-    const { data } = await http.get('/notificationservice/notifications?pageSize=10');
-    notices.value = data.items; unread.value = data.unreadCount;
-  } catch { /* bell shows the last live items if service is unavailable */ }
-}
-async function openNotice(item: Notification) {
-  if (!item.isRead) {
-    await http.put(`/notificationservice/notifications/${item.id}/read`);
-    item.isRead = true; unread.value = Math.max(0, unread.value - 1);
-  }
-  bellOpen.value = false;
-  await router.push({ path: '/alerts', query: { id: item.alertId } });
-}
-function signOut() { sockets.forEach(item => item.stop()); logout(); router.push('/login'); }
-watch(liveNotification, item => {
-  if (item && !notices.value.some(old => old.id === item.id)) {
-    notices.value.unshift(item); notices.value = notices.value.slice(0, 10); unread.value++;
-  }
-});
+function signOut() { logout(); router.push('/login'); }
+watch(() => route.path, () => { menuOpen.value = false; });
 onMounted(() => {
-  sockets = [useWebSocket('/ws/alerts', receiveAlert),
-    useWebSocket('/ws/cameras', receiveCamera),
-    useWebSocket('/ws/notifications', receiveNotification)];
-  refreshNotices();
+  if (canOpen('Alert.Read')) sockets.push(useWebSocket('/ws/alerts', receiveAlert));
+  if (canOpen('Camera.Read')) { sockets.push(useWebSocket('/ws/cameras', receiveCamera)); startFleetPolling(); }
+  sockets.push(useWebSocket('/ws/notifications', receiveNotification));
+  document.addEventListener('keydown', shortcut);
 });
-onUnmounted(() => sockets.forEach(item => item.stop()));
+onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); document.removeEventListener('keydown', shortcut); });
 </script>
 
 <template>
-  <div class="app-shell">
-    <aside class="sidebar" :class="{ shown: menuOpen }">
-      <div class="sidebar-brand"><span class="brand-mark"><i class="pi pi-eye" /></span><span>LV-Vision<small>SAFETY INTELLIGENCE</small></span></div>
-      <nav aria-label="Điều hướng chính">
-        <section v-for="group in groups" :key="group.title" class="menu-group">
-          <h2>{{ group.title }}</h2>
-          <template v-for="item in group.items" :key="item[0]">
-            <RouterLink v-if="item[1]" :to="item[1]" class="menu-item" @click="menuOpen = false"><i :class="`pi ${item[2]}`" />{{ item[0] }}</RouterLink>
-            <span v-else class="menu-item disabled" :title="'Có trong roadmap giai đoạn sau'"><i :class="`pi ${item[2]}`" />{{ item[0] }}<small>SAU</small></span>
-          </template>
-        </section>
-      </nav>
-      <div class="sidebar-footer">LV-Vision · Giám sát an toàn</div>
+  <div class="shell" :class="{ folded }">
+    <a class="skip" href="#main">Tới nội dung chính</a>
+    <header class="topbar">
+      <button type="button" class="icon-btn wide-only" :aria-label="folded ? 'Mở menu' : 'Thu menu'" :title="folded ? 'Mở menu' : 'Thu menu'" aria-controls="menu" :aria-expanded="!folded" @click="toggleMenu"><i class="pi pi-bars" /></button>
+      <RouterLink to="/cameras" class="brand"><BrandMark /><span>LV-<b>Vision</b></span></RouterLink>
+      <p v-if="currentGroup" class="crumbs"><span>{{ currentGroup.title }}</span><i class="pi pi-angle-right" aria-hidden="true" /><strong>{{ route.meta.title }}</strong></p>
+      <div class="topbar-actions">
+        <RouterLink v-if="canOpen('Camera.Read')" to="/cameras" class="pill watching" :class="[watching.tone, { fine: watching.tone === 'ok' }]">{{ watching.text }}</RouterLink>
+        <form v-if="canOpen('Alert.Read')" class="search find" role="search" @submit.prevent="findAlerts"><i class="pi pi-search" aria-hidden="true" /><input ref="searchBox" v-model="search" class="input" type="search" aria-label="Tìm cảnh báo" placeholder="Tìm cảnh báo theo camera, vùng" /><kbd aria-hidden="true">Ctrl K</kbd></form>
+        <NoticeBell />
+        <button type="button" class="icon-btn wide-only" :aria-label="theme === 'dark' ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" :title="theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'" @click="toggleTheme"><i class="pi" :class="theme === 'dark' ? 'pi-sun' : 'pi-moon'" /></button>
+        <UserMenu class="wide-only" @sign-out="signOut" />
+      </div>
+    </header>
+    <div v-if="menuOpen" class="scrim" @click="menuOpen = false" />
+    <aside id="menu" class="sidebar" :class="{ open: menuOpen }" @keydown.esc="menuOpen = false">
+      <SideMenu ref="menu" :groups="groups" />
+      <RouterLink v-if="canOpen('Camera.Read')" to="/cameras" class="foot" :class="watching.tone"><i aria-hidden="true" />{{ watching.text }}</RouterLink>
+      <div class="account">
+        <strong>{{ session.user?.fullName || session.user?.userName }}</strong>
+        <button type="button" class="btn small" @click="toggleTheme"><i class="pi" :class="theme === 'dark' ? 'pi-sun' : 'pi-moon'" />{{ theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối' }}</button>
+        <button type="button" class="btn small" @click="signOut"><i class="pi pi-sign-out" />Đăng xuất</button>
+      </div>
     </aside>
     <div class="workspace">
-      <header class="topbar">
-        <button class="icon-button mobile-menu" aria-label="Mở menu" @click="menuOpen = !menuOpen"><i class="pi pi-bars" /></button>
-        <div class="topbar-title"><span class="topbar-crumb">LV-VISION</span><strong>Trung tâm giám sát an toàn</strong></div>
-        <div class="topbar-actions">
-          <div class="bell-wrap">
-            <button class="icon-button" aria-label="Thông báo" @click="bellOpen = !bellOpen"><i class="pi pi-bell" /><span v-if="unread" class="badge">{{ unread > 99 ? '99+' : unread }}</span></button>
-            <div v-if="bellOpen" class="bell-panel">
-              <div class="panel-heading"><strong>Thông báo</strong><span>{{ unread }} chưa đọc</span></div>
-              <button v-for="item in notices" :key="item.id" class="notice-item" :class="{ unread: !item.isRead }" @click="openNotice(item)"><span class="severity-dot" :class="item.severity.toLowerCase()" /><span>{{ item.title }}<small>{{ new Date(item.createdAt).toLocaleString('vi-VN') }}</small></span></button>
-              <p v-if="!notices.length" class="empty">Chưa có thông báo.</p>
-            </div>
-          </div>
-          <div class="user-pill"><i class="pi pi-user" />{{ session.user?.userName || session.user?.userId || 'Người dùng' }}</div>
-          <button class="icon-button" aria-label="Đăng xuất" title="Đăng xuất" @click="signOut"><i class="pi pi-sign-out" /></button>
-        </div>
-      </header>
-      <main class="main-content"><RouterView /></main>
+      <nav v-if="currentGroup" class="strip" :aria-label="`Các trang trong ${currentGroup.title}`"><RouterLink v-for="item in currentGroup.items" :key="item.to" :to="item.to"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.label }}</RouterLink></nav>
+      <main id="main" class="main"><RouterView /></main>
     </div>
+    <nav class="tabbar" aria-label="Chuyển trang nhanh">
+      <RouterLink v-for="item in tabs" :key="item.to" :to="item.to"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.to === '/cameras' ? 'Camera' : item.label }}</RouterLink>
+      <button type="button" aria-controls="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><i class="pi pi-bars" aria-hidden="true" />Menu</button>
+    </nav>
   </div>
 </template>
+
+<style scoped>
+.shell { display: grid; grid-template: auto 1fr / 236px minmax(0, 1fr); min-height: 100dvh; }
+.shell.folded { grid-template-columns: 0 minmax(0, 1fr); }
+.shell.folded .sidebar { visibility: hidden; }
+.skip { position: fixed; top: -60px; left: 12px; z-index: 70; padding: 10px 16px; background: var(--brand); color: var(--on-brand); border-radius: var(--radius-sm); }
+.skip:focus { top: 12px; }
+.topbar { grid-column: 1 / -1; position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; height: var(--topbar); padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
+.topbar > .icon-btn, .topbar-actions > .icon-btn { color: var(--ink); }
+.brand { display: flex; align-items: center; gap: 12px; flex: none; margin: 0 8px 0 4px; font-size: 1.24rem; font-weight: 700; }
+.brand svg { width: 34px; }
+.brand b { color: var(--brand-text); }
+.crumbs { display: flex; align-items: center; gap: 9px; color: var(--ink-2); font-size: .92rem; white-space: nowrap; }
+.crumbs strong { color: var(--ink); } .crumbs .pi { font-size: .85rem; }
+.topbar-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; min-width: 0; }
+.watching { padding: 4px 12px; margin-right: 6px; }
+.shell:not(.folded) .watching.fine { display: none; }
+.find { width: 280px; margin-right: 4px; }
+.find .input { border-color: var(--line); padding-right: 58px; }
+.find kbd { position: absolute; right: 7px; top: calc(var(--control) / 2 - 9px); padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink-2); font: .78rem/16px var(--mono); }
+.sidebar { position: sticky; top: var(--topbar); height: calc(100dvh - var(--topbar)); display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-right: 1px solid var(--line); }
+.foot { display: flex; align-items: center; gap: 9px; flex: none; min-height: 30px; padding: 0 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: .88rem; }
+.foot i { width: 13px; height: 13px; border-radius: 50%; background: var(--slate); }
+.foot.ok i { background: var(--brand); } .foot.warning i { background: var(--warning-mark); } .foot.critical i { background: var(--critical-mark); }
+.workspace { display: flex; flex-direction: column; min-width: 0; }
+.strip { position: sticky; top: var(--topbar); z-index: 20; display: flex; flex: none; gap: 4px; padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.strip a { display: flex; align-items: center; gap: 9px; height: 37px; padding: 0 13px; border-bottom: 2px solid transparent; color: var(--ink-2); font-size: .95rem; white-space: nowrap; }
+.strip a:hover { color: var(--ink); }
+.strip a.router-link-active { border-color: var(--brand); color: var(--brand-text); }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px; }
+.main > :deep(*) { min-width: 0; }
+.tabbar, .account { display: none; }
+@media (max-width: 1240px) { .crumbs { display: none; } }
+@media (max-width: 900px) {
+  .shell, .shell.folded { grid-template-columns: minmax(0, 1fr); }
+  .sidebar, .shell.folded .sidebar { position: fixed; inset: 0 auto 0 0; height: auto; z-index: 50; width: min(300px, 84vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
+  .sidebar.open, .shell.folded .sidebar.open { visibility: visible; transform: none; }
+  .scrim { position: fixed; inset: 0; z-index: 45; background: #0008; }
+  .brand { margin-left: 2px; } .brand span { display: none; }
+  .topbar .watching, .shell:not(.folded) .watching.fine { display: inline-flex; margin: 0; }
+  .topbar-actions { flex: 1; } .topbar-actions > .bell { margin-left: auto; }
+  .find, .wide-only, .strip, .foot { display: none; }
+  .account { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .account strong { flex: 1 0 100%; }
+  .account .btn { flex: 1; }
+  .main { padding: 10px 10px 90px; }
+  .tabbar { position: fixed; inset: auto 0 0; z-index: 40; display: flex; padding-bottom: env(safe-area-inset-bottom); background: var(--bar); border-top: 1px solid var(--line); }
+  .tabbar > * { flex: 1; display: grid; justify-items: center; gap: 3px; padding: 9px 4px; border: 0; background: none; color: var(--slate); font-size: .8rem; font-weight: 700; }
+  .tabbar .router-link-active { color: var(--brand-text); }
+  .tabbar .pi { font-size: 1.15rem; }
+}
+</style>

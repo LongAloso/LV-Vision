@@ -1,33 +1,61 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import axios from 'axios';
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { errorText } from '../../core/api/http';
 import { login } from '../../core/auth/session';
+import BrandMark from '../../ui/BrandMark.vue';
 
-const router = useRouter();
-const name = ref('');
-const password = ref('');
-const busy = ref(false);
-const error = ref('');
+const router = useRouter(); const route = useRoute();
+const name = ref(''); const password = ref('');
+const showPassword = ref(false); const busy = ref(false); const error = ref('');
+const sessionEnded = computed(() => route.query.reason === 'session');
+
 async function submit() {
   busy.value = true; error.value = '';
-  try { await login(name.value, password.value); await router.push('/cameras'); }
-  catch (reason) { error.value = errorText(reason); }
+  try {
+    await login(name.value.trim(), password.value);
+    const next = String(route.query.next || '');
+    await router.push(/^\/(?!\/)/.test(next) ? next : '/cameras');
+  } catch (cause) {
+    // The server gives the same answer for a wrong password and for an account locked after too many tries.
+    error.value = axios.isAxiosError(cause) && cause.response?.status === 401
+      ? 'Sai tên đăng nhập hoặc mật khẩu. Nếu đã nhập sai nhiều lần, tài khoản bị khóa tạm một lúc.' : errorText(cause);
+  }
   finally { busy.value = false; }
 }
 </script>
 
 <template>
-  <main class="login-screen">
-    <form class="login-card" @submit.prevent="submit">
-      <div class="brand-symbol"><i class="pi pi-eye" /></div>
-      <div class="eyebrow">NỀN TẢNG GIÁM SÁT AN TOÀN</div>
-      <h1>LV-Vision</h1>
-      <p>Đăng nhập để xem camera, cảnh báo và tình trạng hệ thống.</p>
-      <label>Tên đăng nhập hoặc email<input v-model="name" autocomplete="username" required /></label>
-      <label>Mật khẩu<input v-model="password" type="password" autocomplete="current-password" required /></label>
-      <div v-if="error" class="error-box" role="alert">{{ error }}</div>
-      <button class="primary-button" :disabled="busy">{{ busy ? 'Đang đăng nhập...' : 'Đăng nhập' }}</button>
+  <main class="login">
+    <form class="panel" @submit.prevent="submit">
+      <div class="brand"><BrandMark /><span>LV-<b>Vision</b></span></div>
+      <div><h1>Đăng nhập</h1><p class="muted">Xem camera và xử lý cảnh báo an toàn.</p></div>
+      <div v-if="sessionEnded && !error" class="notice" role="status"><div>Phiên trước đã kết thúc, có thể do tài khoản được đăng nhập ở máy khác. Hãy đăng nhập lại.</div></div>
+      <label class="field">Tên đăng nhập hoặc email<input v-model="name" class="input" autocomplete="username" autocapitalize="none" autofocus required /></label>
+      <div class="field"><label for="password">Mật khẩu</label>
+        <div class="password">
+          <input id="password" v-model="password" class="input" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" required />
+          <button type="button" class="icon-btn" :aria-label="showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'" @click="showPassword = !showPassword"><i class="pi" :class="showPassword ? 'pi-eye-slash' : 'pi-eye'" /></button>
+        </div>
+      </div>
+      <div v-if="error" class="notice critical" role="alert"><i class="pi pi-exclamation-circle" /><div>{{ error }}</div></div>
+      <button class="btn primary block" :disabled="busy">{{ busy ? 'Đang đăng nhập…' : 'Đăng nhập' }}</button>
+      <p class="muted small">Quên mật khẩu? Hãy liên hệ quản trị viên hệ thống.</p>
     </form>
   </main>
 </template>
+
+<style scoped>
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.panel { width: min(420px, 100%); display: grid; gap: 16px; padding: 30px; --control: 38px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.brand { display: flex; align-items: center; gap: 14px; font-size: 1.45rem; font-weight: 750; letter-spacing: -.02em; margin-bottom: 6px; }
+.brand svg { width: 58px; }
+.brand b { font-weight: inherit; color: var(--brand-text); }
+.notice { margin: 0; }
+.password { position: relative; }
+.password .input { padding-right: 48px; }
+.password .icon-btn { position: absolute; right: 0; top: -1px; }
+.panel h1 { font-size: 1.3rem; }
+@media (max-width: 480px) { .panel { padding: 26px 20px; --control: 44px; } }
+</style>
