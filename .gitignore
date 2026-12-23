@@ -32,3 +32,6 @@ web/node_modules/
 # Local service settings with real credentials (template: appsettings.example.json)
 IdentityService/IdentityService.Api/appsettings.Development.json
 **/appsettings.*.local.json
+
+# Real camera recordings used for tuning: they show people, never commit them.
+/DetectionSittingService/eval-data/

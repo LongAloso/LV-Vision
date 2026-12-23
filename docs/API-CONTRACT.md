@@ -75,7 +75,8 @@ Triển khai từ 2B dùng Redis Stream `XADD analytics:events payload <JSON>`; 
 | `skeleton` | Tọa độ các khớp xương (hình que ảnh 2+3) |
 | `inZone` | Có nằm trong ô xanh lối đi không (true mới báo động) |
 | `snapshotUrl` | Link ảnh minh chứng (KHÔNG gửi ảnh thô qua hàng đợi — chỉ gửi link) |
-| `metrics` | Số đo thêm: góc thân, góc gối, độ chuyển động (hiện ở lưới thông số panel phải) |
+| `metrics` | Số đo thêm: góc thân, góc gối, độ chuyển động (hiện ở lưới thông số panel phải). Luồng camera gửi thêm `trackId` (số của người trong camera), `episodeId` (mã lượt ngồi), `dwellSec` (đã ngồi bao nhiêu giây), `repeat` (0 = lần báo đầu, 1, 2... = nhắc lại) |
+| `detectedAt` | Giờ khung hình tới detector, không phải giờ AI chạy xong |
 
 ### 2.2 `lv.inspection.result` (Redis `analytics:events`)
 
@@ -144,7 +145,8 @@ detection-sitting :8001 (mẫu cho mọi detector)
   POST   /detect              # nhận 1 ảnh → trả bbox+pose (test không cần camera)
   POST   /streams/start       # { "cameraId": "cam-07" }; worker lấy RTSP qua camera-service /runtime
   POST   /streams/stop        # { "cameraId": "cam-07" }
-  GET    /streams
+  GET    /streams             # mỗi camera: running, connected, bufferedFrames, framesReceived, framesAnalyzed,
+                              # framesDropped, reconnects, stepMs { inference, rules, preview }
 
 alert-service :5102
   GET    /health
