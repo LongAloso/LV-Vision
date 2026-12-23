@@ -7,7 +7,7 @@ from app.core.config import settings
 
 class PoseModel:
     def __init__(self) -> None:
-        self.model = YOLO(settings.model_path)
+        self.model = YOLO(settings.model_path, task="pose")
         self.lock = Lock()
 
     def predict(self, frame, min_confidence: float):

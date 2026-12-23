@@ -31,6 +31,32 @@ class TrackerTests(unittest.TestCase):
         ids = {tracker.update([standing(100 + 60 * i)], i / 5)[0] for i in range(20)}
         self.assertEqual({1}, ids)
 
+    def test_falling_person_keeps_id_even_when_a_frame_is_missed(self):
+        tracker = PersonTracker()
+        tracker.update([([200, 100, 50, 170], 0.9)], 0)
+        # 0.4 s later flat on the same floor: a third of the height, three times the width.
+        self.assertEqual([1], tracker.update([([190, 215, 170, 55], 0.3)], 0.4))
+        for i in range(3, 15):
+            self.assertEqual([1], tracker.update([([190, 215, 170, 55], 0.3)], i / 5))
+        self.assertEqual([1], tracker.update([([200, 100, 50, 170], 0.9)], 3.0))
+
+    def test_a_clearer_box_takes_over_from_a_faint_part_of_the_same_person(self):
+        tracker = PersonTracker()
+        tracker.update([([100, 420, 300, 140], 0.9)], 0)
+        # The model now sees the whole body well, and still a faint half of it.
+        self.assertEqual([None, 1], tracker.update([([100, 420, 300, 140], 0.2), ([90, 395, 690, 180], 0.7)], 0.2))
+        self.assertEqual([1], tracker.update([([90, 395, 690, 180], 0.7)], 0.4))
+
+    def test_someone_clear_beside_a_faint_person_is_someone_else(self):
+        tracker = PersonTracker()
+        tracker.update([standing(200)], 0)
+        self.assertEqual([1, 2], tracker.update([standing(200, 0.2), standing(300)], 0.2))
+
+    def test_someone_much_smaller_in_the_background_is_someone_else(self):
+        tracker = PersonTracker()
+        tracker.update([([200, 100, 50, 170], 0.9)], 0)
+        self.assertEqual([2], tracker.update([([210, 110, 20, 70], 0.9)], 0.2))
+
     def test_two_people_crossing_with_occlusion_keep_their_ids(self):
         tracker = PersonTracker()
         left_id = right_id = None

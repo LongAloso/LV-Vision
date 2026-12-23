@@ -1,6 +1,7 @@
 """Read-only health aggregation for the Phase 2 dashboard."""
 
 import asyncio
+import json
 import os
 import shutil
 import time
@@ -82,6 +83,15 @@ def redis_status() -> tuple[dict, list[dict]]:
     return state, queues
 
 
+def cleanup_report() -> dict:
+    """Written every hour by the detector; empty when it has not run or cannot be read."""
+    try:
+        report = json.loads((EVIDENCE / ".state" / "retention.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return report if isinstance(report, dict) else {}
+
+
 def storage_status() -> dict:
     usage = shutil.disk_usage(EVIDENCE)
     used = 0
@@ -91,8 +101,10 @@ def storage_status() -> dict:
                 used += (Path(root) / name).stat().st_size
             except OSError:
                 continue
-    return {"retentionDays": 30, "usedBytes": used, "freeBytes": usage.free,
-            "estimated30DayBytes": None, "cleanupEnabled": False}
+    cleanup = cleanup_report()
+    return {"retentionDays": cleanup.get("keepDays", 30), "usedBytes": used, "freeBytes": usage.free,
+            "estimated30DayBytes": None, "cleanupEnabled": cleanup.get("enabled") is True,
+            "expiredFiles": cleanup.get("expiredFiles"), "expiredBytes": cleanup.get("expiredBytes")}
 
 
 @app.get("/health")

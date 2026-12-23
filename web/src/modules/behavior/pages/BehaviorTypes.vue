@@ -71,7 +71,7 @@ onUnmounted(() => window.clearTimeout(typing));
       <PaginationBar :page="page" :page-size="pageSize" :total="total" @change="page = $event; load()" />
     </template>
   </div>
-  <p class="muted small note">Hiện bộ phát hiện AI chỉ nhận ra hành vi người đang ngồi. Hành vi bạn thêm sẽ có trong danh mục nhưng chưa tạo cảnh báo cho tới khi có bộ phát hiện tương ứng.</p>
+  <p class="muted small note">Hiện bộ phát hiện AI nhận ra hai hành vi: người đang ngồi và vào vùng cấm. Hành vi bạn thêm sẽ có trong danh mục nhưng chưa tạo cảnh báo cho tới khi có bộ phát hiện tương ứng.</p>
   <BehaviorForm v-if="editing" :behavior="editing === 'new' ? null : editing" @close="editing = null" @saved="editing = null; load()" />
   <BehaviorHistory v-if="history" :behavior="history" @close="history = null" />
 </template>

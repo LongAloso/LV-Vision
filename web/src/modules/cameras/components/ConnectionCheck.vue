@@ -3,12 +3,15 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { errorText, evidenceUrl } from '../../../core/api/http';
 import type { Camera } from '../../../core/api/types';
-import { cameraState, startCamera } from '../../../core/stores/fleet';
+import { problemText } from '../../../core/cameraProblems';
+import { cameraProblem, cameraState, startCamera } from '../../../core/stores/fleet';
 
 const props = defineProps<{ camera: Camera; secretLabel: string }>();
 const emit = defineEmits<{ result: [ok: boolean] }>();
 const error = ref(''); const picture = ref(''); const starting = ref(true);
 const state = computed(() => cameraState(props.camera.id));
+const problem = computed(() => cameraProblem(props.camera.id));
+const reasonKnown = computed(() => problem.value.label !== problemText().label);
 let closed = false;
 
 async function start() {
@@ -45,8 +48,8 @@ onUnmounted(() => { closed = true; if (picture.value) URL.revokeObjectURL(pictur
       <div class="screen finder live"><img v-if="picture" :src="picture" :alt="`Hình từ ${camera.name}`" /></div>
     </template>
     <template v-else-if="state === 'unreachable' && !starting">
-      <div class="notice critical"><i class="pi pi-times-circle" /><div><strong>Chưa vào được camera.</strong> Camera đã được lưu và hệ thống vẫn tự thử lại. Hãy kiểm tra lần lượt:</div></div>
-      <ol>
+      <div class="notice critical"><i class="pi pi-times-circle" /><div><strong>{{ problem.title }}.</strong> Camera đã được lưu. {{ reasonKnown ? problem.advice : 'Hãy kiểm tra lần lượt:' }} <template v-if="reasonKnown">{{ problem.retry }}</template></div></div>
+      <ol v-if="!reasonKnown">
         <li>Camera đang có điện và ở cùng mạng với máy chủ LV-Vision.</li>
         <li>Địa chỉ IP đúng. Router có thể đã cấp địa chỉ khác sau khi mất điện.</li>
         <li>{{ secretLabel }} đúng từng chữ hoa, chữ thường.</li>

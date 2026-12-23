@@ -8,7 +8,10 @@ from app.infrastructure.db.repositories import cameras, scenarios
 from app.schemas import Page, ScenarioRead, ScenarioWrite
 
 
-DEFAULT_DETECTORS = {"PERSON_SITTING": "http://detection-sitting:8001/detect"}
+# One service judges every behaviour that needs body joints, so the AI runs once per frame.
+POSE_DETECTOR = "http://detection-sitting:8001/detect"
+DEFAULT_DETECTORS = dict.fromkeys(
+    ("PERSON_SITTING", "RESTRICTED_AREA", "FALL", "LYING_MOTIONLESS"), POSE_DETECTOR)
 
 
 def detector_registry() -> dict[str, str]:
@@ -23,8 +26,8 @@ def _check_detector(body: ScenarioWrite) -> None:
         raise HTTPException(422, f"Chưa có detector cho {body.behavior_code}")
     if body.detector_url != expected:
         raise HTTPException(422, "detectorUrl không khớp detector đã đăng ký")
-    if body.behavior_code == "PERSON_SITTING" and body.zone_mode != "ANY":
-        raise HTTPException(422, "Detector PERSON_SITTING hiện chỉ hỗ trợ zoneMode ANY")
+    if body.zone_mode != "ANY":
+        raise HTTPException(422, f"Detector {body.behavior_code} hiện chỉ hỗ trợ zoneMode ANY")
 
 
 def _check_camera(db: Session, camera_id: str) -> None:

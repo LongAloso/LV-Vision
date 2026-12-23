@@ -69,13 +69,13 @@ Triển khai từ 2B dùng Redis Stream `XADD analytics:events payload <JSON>`; 
 
 | Trường | Nói đơn giản |
 |--------|--------------|
-| `behaviorCode` | Mã hành vi (tra bảng Danh mục ảnh 4: `PERSON_SITTING`, `FALL`, `NO_HELMET`...) |
+| `behaviorCode` | Mã hành vi (tra bảng Danh mục ảnh 4: `PERSON_SITTING`, `RESTRICTED_AREA`, `FALL`, `NO_HELMET`...) |
 | `confidence` | Độ chắc chắn 0→1 (0.88 = chắc 88%, hiện ở panel ảnh 2+3 "Độ tin cậy 88%") |
 | `bbox` | Hộp khoanh `[x, y, rộng, cao]` (hộp cam #388 ảnh 3) |
 | `skeleton` | Tọa độ các khớp xương (hình que ảnh 2+3) |
 | `inZone` | Có nằm trong ô xanh lối đi không (true mới báo động) |
 | `snapshotUrl` | Link ảnh minh chứng (KHÔNG gửi ảnh thô qua hàng đợi — chỉ gửi link) |
-| `metrics` | Số đo thêm: góc thân, góc gối, độ chuyển động (hiện ở lưới thông số panel phải). Luồng camera gửi thêm `trackId` (số của người trong camera), `episodeId` (mã lượt ngồi), `dwellSec` (đã ngồi bao nhiêu giây), `repeat` (0 = lần báo đầu, 1, 2... = nhắc lại) |
+| `metrics` | Số đo thêm: góc thân, góc gối, độ chuyển động (hiện ở lưới thông số panel phải). Luồng camera gửi thêm `trackId` (số của người trong camera), `episodeId` (mã lượt vi phạm), `dwellSec` (đã ngồi hoặc đã ở trong vùng bao nhiêu giây), `repeat` (0 = lần báo đầu, 1, 2... = nhắc lại) |
 | `detectedAt` | Giờ khung hình tới detector, không phải giờ AI chạy xong |
 
 ### 2.2 `lv.inspection.result` (Redis `analytics:events`)
@@ -143,10 +143,14 @@ camera-service :5101
 detection-sitting :8001 (mẫu cho mọi detector)
   GET    /health
   POST   /detect              # nhận 1 ảnh → trả bbox+pose (test không cần camera)
-  POST   /streams/start       # { "cameraId": "cam-07" }; worker lấy RTSP qua camera-service /runtime
-  POST   /streams/stop        # { "cameraId": "cam-07" }
+  POST   /streams/start       # { "cameraId": "cam-07" }; worker lấy RTSP qua camera-service /runtime;
+                              # được nhớ lại, nên service khởi động lại thì camera tự chạy tiếp.
+                              # Camera đang chạy thì nhận vùng mới ngay (nếu không gọi, tự nhận trong 10 giây)
+  POST   /streams/stop        # { "cameraId": "cam-07" }; quên camera này, không tự chạy lại
   GET    /streams             # mỗi camera: running, connected, bufferedFrames, framesReceived, framesAnalyzed,
-                              # framesDropped, reconnects, stepMs { inference, rules, preview }
+                              # framesDropped, reconnects, stepMs { inference, rules, preview },
+                              # problem: null | wrong_credentials | wrong_path | unreachable | unknown,
+                              # retryInSec: số giây tới lần thử sau, null khi không có lỗi
 
 alert-service :5102
   GET    /health
@@ -189,10 +193,10 @@ Các đường dưới đây đi qua Gateway `:8888`, dùng Bearer JWT trừ `/h
 | system-service | `GET /systemservice/system/health` | Sức khỏe service, tài nguyên, camera, worker, hàng đợi và dung lượng. |
 | alert-service | `GET /alertservice/remediations?page=&pageSize=` | Danh sách hành động khắc phục. |
 
-`camera-service` mã hóa `rtsp_url` khi lưu PostgreSQL. Chỉ `/cameraservice/cameras/{id}/runtime` với `X-Internal-Key` trả URL đã giải mã cho worker; API camera công khai không trả credential. `retentionDays=30` trong system health là mục tiêu, còn `cleanupEnabled=false` cho đến khi có tác vụ xóa dữ liệu cũ.
+`camera-service` mã hóa `rtsp_url` khi lưu PostgreSQL. Chỉ `/cameraservice/cameras/{id}/runtime` với `X-Internal-Key` trả URL đã giải mã cho worker; API camera công khai không trả credential. Trong system health, `cleanupEnabled` cho biết detector có tự xóa ảnh, clip quá `retentionDays` (30) ngày không; `expiredFiles` và `expiredBytes` là phần quá hạn còn trên ổ đĩa, `null` khi chưa có báo cáo dọn.
 
-Camera mới không tự tạo scenario. Một camera có thể có nhiều scenario/vùng và có thể chạy worker chỉ để cung cấp preview trước khi chọn hành vi; khi đó worker không suy luận. Trong Phase 2, `GET /api/scenarios/detectors` chỉ công bố `PERSON_SITTING`, với `zoneMode=ANY`; gửi `ALL` trả 422 vì pipeline chưa hỗ trợ. Bật scenario với mã hành vi chưa có detector cũng trả 422; vẫn có thể lưu hoặc tắt một vùng ở trạng thái `enabled=false` khi detector được tháo ra. Khi thêm một detector ở phase sau, cần có cả worker RTSP và pipeline sự kiện thực sự trước khi công bố capability cho UI.
+Camera mới không tự tạo scenario. Một camera có thể có nhiều scenario/vùng và có thể chạy worker chỉ để cung cấp preview trước khi chọn hành vi; khi đó worker không suy luận. `GET /api/scenarios/detectors` công bố `PERSON_SITTING` (người ngồi, xét điểm hông) và `RESTRICTED_AREA` (vào vùng cấm, xét chỗ chân chạm sàn), với `zoneMode=ANY`; gửi `ALL` trả 422 vì pipeline chưa hỗ trợ. `dwellSeconds` là số giây vi phạm trước khi báo, từ 1 đến 600; bỏ trống thì dùng mặc định của hành vi (ngồi 10, vùng cấm 3). Bật scenario với mã hành vi chưa có detector cũng trả 422; vẫn có thể lưu hoặc tắt một vùng ở trạng thái `enabled=false` khi detector được tháo ra. Khi thêm một detector ở phase sau, cần có cả worker RTSP và pipeline sự kiện thực sự trước khi công bố capability cho UI.
 
 ## Phase 3 API báo cáo (đang triển khai)
 
-`GET /reportservice/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD&cameraId=&behaviorCode=&severity=` trả `total`, `open`, `critical`, `falsePositive`, `daily`, `bySeverity`, `byStatus`, `byBehavior`, `byCamera`. Ngày tính theo **UTC**, hai đầu ngày đều bao gồm; mặc định 30 ngày gần nhất, tối đa 366 ngày. `GET /reportservice/statistics/export` nhận cùng bộ lọc và tải `.xlsx` tối đa 10.000 dòng. Cả hai yêu cầu Bearer JWT còn hiệu lực và `Alert.Read` hoặc `Alert.Manage`. Dữ liệu lấy trực tiếp, chỉ đọc, từ `alert.alerts`; FaceID chưa có nguồn sự kiện/model nên không trộn vào cảnh báo hay trả lịch sử giả.
+`GET /reportservice/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD&cameraId=&behaviorCode=&severity=` trả `total`, `open`, `critical`, `falsePositive`, `daily`, `bySeverity`, `byStatus`, `byBehavior`, `byCamera`. Ngày tính theo **giờ Việt Nam** (`timezone` là `Asia/Ho_Chi_Minh`), hai đầu ngày đều bao gồm; mặc định 30 ngày gần nhất, tối đa 366 ngày. `GET /reportservice/statistics/export` nhận cùng bộ lọc và tải `.xlsx` tối đa 10.000 dòng. Cả hai yêu cầu Bearer JWT còn hiệu lực và `Alert.Read` hoặc `Alert.Manage`. Dữ liệu lấy trực tiếp, chỉ đọc, từ `alert.alerts`; FaceID chưa có nguồn sự kiện/model nên không trộn vào cảnh báo hay trả lịch sử giả.

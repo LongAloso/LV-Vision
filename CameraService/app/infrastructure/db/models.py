@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, JSON, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -54,6 +54,8 @@ class Scenario(Base):
     behavior_version: Mapped[str] = mapped_column(String(20), default="v1", nullable=False)
     zone_id: Mapped[str] = mapped_column(String(80), nullable=False)
     zone_polygon: Mapped[list] = mapped_column(JSON, nullable=False)
+    # Seconds before an alert; NULL uses the behaviour's own default.
+    dwell_seconds: Mapped[int | None] = mapped_column(Integer)
     zone_mode: Mapped[str] = mapped_column(String(20), default="ANY", nullable=False)
     detector_url: Mapped[str] = mapped_column(String(500), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

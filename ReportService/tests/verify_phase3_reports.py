@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime, time, timedelta, timezone
 
+VIETNAM = timezone(timedelta(hours=7))
 BASE = os.getenv("LV_GATEWAY_URL", "http://localhost:8888").rstrip("/")
 
 
@@ -44,10 +45,10 @@ def main() -> None:
     for key in ("daily", "bySeverity", "byStatus", "byBehavior", "byCamera"):
         assert sum(item["count"] for item in report[key]) == report["total"], key
     assert len(report["daily"]) == (date.fromisoformat(report["to"]) - date.fromisoformat(report["from"])).days + 1
-    assert report["timezone"] == "UTC"
+    assert report["timezone"] == "Asia/Ho_Chi_Minh"
 
-    start = datetime.combine(date.fromisoformat(report["from"]), time.min, timezone.utc)
-    end = datetime.combine(date.fromisoformat(report["to"]) + timedelta(days=1), time.min, timezone.utc)
+    start = datetime.combine(date.fromisoformat(report["from"]), time.min, VIETNAM)
+    end = datetime.combine(date.fromisoformat(report["to"]) + timedelta(days=1), time.min, VIETNAM)
     status, _, body = request("/alertservice/alerts?" + urlencode({
         "from": start.isoformat(), "to": end.isoformat(), "pageSize": 1}), token=token)
     assert status == 200 and json.loads(body)["total"] == report["total"], (status, report["total"], body[:250])
@@ -72,7 +73,7 @@ def main() -> None:
     assert status == 200, (status, body[:250])
     services = {row["name"]: row["status"] for row in json.loads(body)["services"]}
     assert services.get("report-service") == "OK", services
-    print(f"Phase 3 report OK: {report['total']} alerts, {len(rows)} Excel rows, UTC/day/auth checks")
+    print(f"Phase 3 report OK: {report['total']} alerts, {len(rows)} Excel rows, day/auth checks")
 
 
 if __name__ == "__main__":

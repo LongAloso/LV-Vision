@@ -96,15 +96,22 @@ def initialize() -> None:
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE alert.alerts ADD COLUMN IF NOT EXISTS clip_status VARCHAR(20) NOT NULL DEFAULT 'PENDING'"))
     with Session(engine) as session:
-        for version, parameters in (("v1", {"hipMaxDeg": 130, "kneeMaxDeg": 145}),
-                                    ("v2", {"hipMaxDeg": 125, "kneeMaxDeg": 140})):
-            code = "PERSON_SITTING"
+        sitting = dict(code="PERSON_SITTING", name_vi="Người đang ngồi", name_en="Person sitting",
+                       detect_template="POSTURE_STATE", zone_type="Lối đi")
+        area = dict(code="RESTRICTED_AREA", name_vi="Vào vùng cấm", name_en="Restricted area",
+                    detect_template="ZONE_DWELL", zone_type="Vùng cấm")
+        fall = dict(code="FALL", name_vi="Người bị ngã", name_en="Fall",
+                    detect_template="POSTURE_CHANGE", zone_type="Mặt sàn", severity="CRITICAL")
+        lying = dict(code="LYING_MOTIONLESS", name_vi="Nằm bất động", name_en="Lying motionless",
+                     detect_template="POSTURE_STATE", zone_type="Mặt sàn", severity="CRITICAL")
+        for behavior, version, parameters in ((sitting, "v1", {"hipMaxDeg": 130, "kneeMaxDeg": 145}),
+                                              (sitting, "v2", {"hipMaxDeg": 125, "kneeMaxDeg": 140}),
+                                              (area, "v1", {}), (fall, "v1", {}), (lying, "v1", {})):
+            code = behavior["code"]
             if session.scalar(select(Behavior.id).where(Behavior.code == code, Behavior.version == version)):
                 continue
-            session.add(Behavior(id=f"beh-person-sitting-{version}", code=code, version=version,
-                                 name_vi="Người đang ngồi", name_en="Person sitting",
-                                 detect_template="POSTURE_STATE", severity="WARNING",
-                                 zone_type="Lối đi", parameters=parameters, is_system=True))
+            session.add(Behavior(id=f"beh-{code.lower().replace('_', '-')}-{version}", version=version,
+                                 parameters=parameters, is_system=True, **{"severity": "WARNING", **behavior}))
         session.commit()
 
 

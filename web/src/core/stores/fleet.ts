@@ -2,11 +2,15 @@
 import { computed, ref } from 'vue';
 import { errorText, http } from '../api/http';
 import type { Camera, Page, Scenario } from '../api/types';
+import { problemText, retryText } from '../cameraProblems';
 
 export type CameraState = 'live' | 'connecting' | 'unreachable' | 'stopped' | 'unknown';
-interface Stream { cameraId: string; running: boolean; connected: boolean; framesReceived?: number }
+interface Stream {
+  cameraId: string; running: boolean; connected: boolean; framesReceived?: number;
+  problem?: string | null; retryInSec?: number | null;
+}
 
-/** The API has no failure reason, so a camera with no picture for this long counts as unreachable. */
+/** A camera that opens but sends no picture has no failure reason; after this long it counts as unreachable. */
 const CONNECT_TIMEOUT_MS = 15000;
 const POLL_MS = 2000;
 
@@ -31,7 +35,13 @@ export function cameraState(cameraId: string): CameraState {
   const stream = streams.value.find(item => item.cameraId === cameraId);
   if (!stream?.running) return 'stopped';
   if (stream.connected) return 'live';
+  if (stream.problem) return 'unreachable';
   return now.value - (waitingSince.value[cameraId] ?? now.value) > CONNECT_TIMEOUT_MS ? 'unreachable' : 'connecting';
+}
+/** Why there is no picture and when the next try is; only meaningful while the state is 'unreachable'. */
+export function cameraProblem(cameraId: string) {
+  const stream = streams.value?.find(item => item.cameraId === cameraId);
+  return { ...problemText(stream?.problem), retry: retryText(stream?.retryInSec) };
 }
 export const isRunning = (cameraId: string) =>
   !!streams.value?.some(item => item.cameraId === cameraId && item.running);
@@ -40,6 +50,7 @@ export const activeZones = (cameraId: string) =>
 /** The state as shown to people: a camera with a picture but no active zone cannot raise alerts. */
 export const cameraStatus = (cameraId: string) => {
   const state = cameraState(cameraId);
+  if (state === 'unreachable') return { text: cameraProblem(cameraId).label, tone: 'critical' as const };
   return state === 'live' && !activeZones(cameraId).length ? { text: 'Có hình, chưa có vùng', tone: 'warning' as const } : stateLabels[state];
 };
 export const detectorDown = computed(() => fleetLoaded.value && streams.value === null);

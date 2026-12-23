@@ -14,21 +14,32 @@ from dataclasses import dataclass
 Box = Sequence[float]  # x, y, width, height
 
 MIN_IOU = 0.2
+# A box lying inside the other one: part of the body was hidden, or came back into view.
+MIN_PART_IOU = 0.25
+MIN_PART_INSIDE = 0.8
 MAX_SIZE_RATIO = 2.0
-# Fastest movement accepted, in body heights per second (about 3 m/s for an adult).
+# Fastest movement accepted, in body lengths per second (about 3 m/s for an adult).
 MAX_SPEED = 1.8
 JITTER = 0.15
 MAX_REACH = 1.0
 MAX_PREDICT_SECONDS = 1.0
 
 
-def iou(first: Box, second: Box) -> float:
+def _shared(first: Box, second: Box) -> float:
     width = min(first[0] + first[2], second[0] + second[2]) - max(first[0], second[0])
     height = min(first[1] + first[3], second[1] + second[3]) - max(first[1], second[1])
-    if width <= 0 or height <= 0:
-        return 0.0
-    overlap = width * height
-    return overlap / (first[2] * first[3] + second[2] * second[3] - overlap)
+    return width * height if width > 0 and height > 0 else 0.0
+
+
+def iou(first: Box, second: Box) -> float:
+    shared = _shared(first, second)
+    return shared / (first[2] * first[3] + second[2] * second[3] - shared) if shared else 0.0
+
+
+def _inside(first: Box, second: Box) -> float:
+    """How much of the smaller box lies in the other one."""
+    shared = _shared(first, second)
+    return shared / min(first[2] * first[3], second[2] * second[3]) if shared else 0.0
 
 
 @dataclass
@@ -46,15 +57,18 @@ class _Track:
     def similarity(self, box: Box, now: float) -> float:
         """0 means "cannot be the same person"; any overlap beats distance alone."""
         expected = self.predicted(now)
-        tall, short = max(expected[3], box[3]), min(expected[3], box[3])
-        if tall > short * MAX_SIZE_RATIO:
-            return 0.0
         overlap = iou(expected, box)
+        if overlap >= MIN_PART_IOU and _inside(expected, box) >= MIN_PART_INSIDE:
+            return overlap
+        # The longer side is about body length, also for someone who just fell over.
+        lengths = max(expected[2:]), max(box[2:])
+        if max(lengths) > min(lengths) * MAX_SIZE_RATIO:
+            return 0.0
         if overlap >= MIN_IOU:
             return overlap
         distance = math.hypot(expected[0] + expected[2] / 2 - box[0] - box[2] / 2,
                               expected[1] + expected[3] / 2 - box[1] - box[3] / 2)
-        reach = min(MAX_REACH, JITTER + MAX_SPEED * (now - self.seen_at)) * tall
+        reach = min(MAX_REACH, JITTER + MAX_SPEED * (now - self.seen_at)) * max(lengths)
         return MIN_IOU * (1 - distance / reach) if distance < reach else 0.0
 
     def move_to(self, box: Box, now: float) -> None:

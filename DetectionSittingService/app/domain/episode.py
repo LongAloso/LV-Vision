@@ -1,7 +1,7 @@
-"""Turn per-frame postures into sitting episodes: one person, one zone, one report.
+"""Turn per-frame judgements into episodes: one person, one zone, one report.
 
-A frame can be SITTING, OTHER or UNKNOWN (joints hidden). UNKNOWN never counts for or
-against sitting, so a person briefly hidden behind a trolley stays in the same episode.
+Each frame a rule says True (breaking it), False or None (cannot tell). None never counts for
+or against, so a person briefly hidden behind a trolley stays in the same episode.
 """
 
 from collections import deque
@@ -23,8 +23,7 @@ RETRY_SECONDS = 5.0
 class Observation:
     track_id: int | None
     bbox: Box
-    posture: str
-    in_zone: bool
+    active: bool | None
 
 
 @dataclass(frozen=True)
@@ -42,21 +41,21 @@ class _Episode:
     started_at: float
     seen_at: float
     id: str = field(default_factory=lambda: f"ep-{uuid4().hex[:12]}")
-    # (time, True sitting in zone / False clearly not / None unknown)
+    # (time, what the rule said)
     recent: deque[tuple[float, bool | None]] = field(default_factory=deque)
-    not_sitting_since: float | None = None
+    inactive_since: float | None = None
     reports: int = 0
     next_report_at: float = 0.0
 
 
-class SittingEpisodes:
+class Episodes:
     """Episodes of one zone. `now` is the time the frame was read, in seconds."""
 
-    def __init__(self, confirm_seconds: float = 10, sitting_share: float = 0.7,
+    def __init__(self, confirm_seconds: float = 10, active_share: float = 0.7,
                  repeat_seconds: float = 600, end_seconds: float = 5,
                  rejoin_seconds: float = 30) -> None:
         self.confirm_seconds = confirm_seconds
-        self.sitting_share = sitting_share
+        self.active_share = active_share
         self.repeat_seconds = repeat_seconds
         self.end_seconds = end_seconds
         self.rejoin_seconds = rejoin_seconds
@@ -74,18 +73,17 @@ class SittingEpisodes:
         for item in observations:
             if item.track_id is None:
                 continue
-            sitting = None if item.posture == "UNKNOWN" else item.posture == "SITTING" and item.in_zone
             episode = self._episodes.get(item.track_id)
             if episode is None:
-                if not sitting:
+                if not item.active:
                     continue
                 episode = self._rejoin(item, visible) or _Episode(item.track_id, item.bbox, now, now)
                 self._episodes[item.track_id] = episode
             episode.bbox, episode.seen_at = item.bbox, now
-            self._remember(episode, sitting, now)
-            if self._ended(episode, sitting, now):
+            self._remember(episode, item.active, now)
+            if self._ended(episode, item.active, now):
                 del self._episodes[item.track_id]
-            elif sitting and now >= episode.next_report_at and (episode.reports or self._confirmed(episode, now)):
+            elif item.active and now >= episode.next_report_at and (episode.reports or self._confirmed(episode, now)):
                 due.append(EpisodeReport(episode.id, item.track_id, now - episode.started_at, episode.reports))
         return due
 
@@ -110,18 +108,18 @@ class SittingEpisodes:
         best.track_id = item.track_id
         return best
 
-    def _remember(self, episode: _Episode, sitting: bool | None, now: float) -> None:
-        episode.recent.append((now, sitting))
+    def _remember(self, episode: _Episode, active: bool | None, now: float) -> None:
+        episode.recent.append((now, active))
         while now - episode.recent[0][0] > self.confirm_seconds:
             episode.recent.popleft()
 
-    def _ended(self, episode: _Episode, sitting: bool | None, now: float) -> bool:
-        if sitting:
-            episode.not_sitting_since = None
-        elif sitting is False:
-            if episode.not_sitting_since is None:
-                episode.not_sitting_since = now
-            return now - episode.not_sitting_since >= self.end_seconds
+    def _ended(self, episode: _Episode, active: bool | None, now: float) -> bool:
+        if active:
+            episode.inactive_since = None
+        elif active is False:
+            if episode.inactive_since is None:
+                episode.inactive_since = now
+            return now - episode.inactive_since >= self.end_seconds
         return False
 
     def _confirmed(self, episode: _Episode, now: float) -> bool:
@@ -130,6 +128,6 @@ class SittingEpisodes:
             return False
         if now - episode.recent[0][0] < MIN_WATCHED_SHARE * self.confirm_seconds:
             return False  # just came back; the time away is not evidence
-        clear = [sitting for _, sitting in episode.recent if sitting is not None]
+        clear = [active for _, active in episode.recent if active is not None]
         return (len(clear) >= max(MIN_CLEAR_FRAMES, MIN_CLEAR_SHARE * len(episode.recent))
-                and sum(clear) >= self.sitting_share * len(clear))
+                and sum(clear) >= self.active_share * len(clear))

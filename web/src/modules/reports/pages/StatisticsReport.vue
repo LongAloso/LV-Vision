@@ -82,7 +82,6 @@ onMounted(async () => {
       <BreakdownList title="Theo mức độ" :rows="report.bySeverity.map(item => ({ key: item.severity, name: severityLabel(item.severity).text, count: item.count }))" />
       <BreakdownList title="Theo trạng thái xử lý" :rows="report.byStatus.map(item => ({ key: item.status, name: alertStatusLabel(item.status).text, count: item.count }))" />
     </div>
-    <p class="muted small">Ngày trong báo cáo bắt đầu lúc 7 giờ sáng giờ Việt Nam (theo giờ UTC).</p>
   </div>
 </template>
 

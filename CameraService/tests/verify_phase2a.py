@@ -80,7 +80,8 @@ async def verify() -> None:
         assert "rtspUrl" not in patched
         status, detectors = call("GET", "/cameraservice/scenarios/detectors", token=admin)
         assert status == 200 and detectors["items"] == [
-            {"behaviorCode": "PERSON_SITTING", "detectorUrl": "http://detection-sitting:8001/detect"}]
+            {"behaviorCode": code, "detectorUrl": "http://detection-sitting:8001/detect"}
+            for code in ("FALL", "LYING_MOTIONLESS", "PERSON_SITTING", "RESTRICTED_AREA")]
         stored_prefix = subprocess.check_output([
             "docker", "compose", "-f", "docker-compose.dev.yml", "exec", "-T", "postgres",
             "psql", "-U", os.getenv("POSTGRES_USER", "lvuser"), "-d", os.getenv("POSTGRES_DB", "lvvision"),
@@ -94,16 +95,16 @@ async def verify() -> None:
         good = {**bad, "zonePolygon": [[0, 0], [300, 0], [300, 200], [0, 200]],
                 "behaviorVersion": "v2"}
         assert call("POST", "/cameraservice/scenarios",
-                    {**good, "behaviorCode": "FALL"}, admin)[0] == 422
+                    {**good, "behaviorCode": "NO_HELMET"}, admin)[0] == 422
         assert call("POST", "/cameraservice/scenarios",
                     {**good, "zoneMode": "ALL"}, admin)[0] == 422
         status, dormant = call("POST", "/cameraservice/scenarios",
-                               {**good, "behaviorCode": "FALL", "enabled": False,
-                                "zoneId": "future-fall-zone"}, admin)
+                               {**good, "behaviorCode": "NO_HELMET", "enabled": False,
+                                "zoneId": "future-helmet-zone"}, admin)
         assert status == 201 and not dormant["enabled"]
         dormant_scenario_id = dormant["id"]
         assert call("PUT", f"/cameraservice/scenarios/{dormant_scenario_id}",
-                    {**good, "behaviorCode": "FALL", "zoneId": "future-fall-zone"}, admin)[0] == 422
+                    {**good, "behaviorCode": "NO_HELMET", "zoneId": "future-helmet-zone"}, admin)[0] == 422
         status, scenario = call("POST", "/cameraservice/scenarios", good, admin)
         assert status == 201, (status, scenario)
         scenario_id = scenario["id"]

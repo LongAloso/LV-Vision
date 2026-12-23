@@ -48,7 +48,7 @@ Thêm thiết bị: `POST /cameraservice/cameras` → chuyển sang màn kịch 
 - Detector `PERSON_SITTING` hiện xử lý `zoneMode=ANY`; form không cho chọn `ALL` vì pipeline chưa thực hiện chế độ đó.
 - **WebSocket** đẩy thay đổi. Khi mất kết nối, giao diện vẫn có thể tải lại API để khôi phục trạng thái.
 - URL RTSP được mã hóa trong PostgreSQL. Chỉ worker có khóa nội bộ đọc được URL gốc. Xem [hướng dẫn EZVIZ](connect-ezviz-rtsp.md).
-- Preview hiện là JPEG cập nhật định kỳ, không phải video tốc độ gốc. `retentionDays=30` là mục tiêu; tác vụ tự xóa clip cũ chưa triển khai.
+- Preview hiện là JPEG cập nhật định kỳ, không phải video tốc độ gốc. Ảnh và clip quá 30 ngày chỉ bị xóa khi đặt `EVIDENCE_CLEANUP=delete`; mặc định chỉ đếm.
 
 ## 6. Cách kiểm tra
 

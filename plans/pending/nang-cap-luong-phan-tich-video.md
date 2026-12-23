@@ -1,6 +1,6 @@
 # Kế hoạch nâng cấp luồng phân tích video
 
-- **Trạng thái:** chờ duyệt, chưa sửa code
+- **Trạng thái:** xong Giai đoạn 1; chặng A, B, C xong ngày 2026-12-23, đã thử với camera giả và camera thật. Còn chờ chạy test trên GitHub
 - **Ngày lập:** 2026-12-23
 - **Ticket:** chưa có
 - **Tham khảo:** tài liệu "Kiến trúc biên QOVA" (cập nhật 29/10/2026), [ROADMAP](../../docs/ROADMAP.md), [API-CONTRACT](../../docs/API-CONTRACT.md)
@@ -13,6 +13,112 @@
 4. Clip minh chứng xem được trên trình duyệt và không bị mất.
 5. Thêm hành vi mới không phải kéo camera và chạy mô hình pose thêm lần nữa.
 6. Luồng xử lý đi theo kiến trúc QOVA, để sau này chuyển phần AI xuống Jetson mà không phải viết lại hệ thống.
+
+## Chặng tiếp theo (lập và duyệt ngày 2026-12-23)
+
+| Bước | Kết quả |
+|---|---|
+| A1 | Xong. Thêm 3 vùng khi camera giả đang chạy: `reconnects` vẫn 0, người đang ngồi không bị báo lại |
+| A2 | Đã viết và diễn tập từng phần tại máy. **Chưa chạy trên GitHub** vì chưa push |
+| B1 | Xong. 20 sự kiện trên 7 đoạn quay giống hệt trước khi tách |
+| B2, B3, B4 | Xong. Phát `ngoi-01` (giây 240–300) qua RTSP: đúng 4 cảnh báo như tính trước, vùng "đi ngang" không báo. Camera thật lúc 22:32: báo sau 3,0 giây, đi ra rồi vào lại thì báo lần mới, thêm vùng không làm camera nối lại |
+| C | Xong, chuyển sang OpenVINO kèm `OMP_WAIT_POLICY=PASSIVE`. Khung xương và cảnh báo giống hệt bản cũ trên 1.843 khung hình |
+
+Tải CPU (100% = một nhân, máy có 16):
+
+| Phép đo | Trước | Sau |
+|---|---|---|
+| Riêng AI, 5 hình/giây | 554%, 94 ms mỗi hình | 88%, 28 ms mỗi hình |
+| Camera thật, 10 hình/giây | 505–585% | 185–265% |
+| Camera thật và camera giả | Chưa đo | 280–360%, lên 555% khi đang cắt 4 clip |
+
+Phần lớn CPU lúc trước mất vào việc các luồng quay vòng chờ giữa hai khung hình, không phải vào phép tính của AI. Người bị mép hình cắt mất (độ chắc chắn quanh 0,4) vẫn được báo nhưng chậm hơn số giây đã đặt, vì luật chờ đủ khung hình nhìn rõ.
+
+Đóng nốt Giai đoạn 2, rồi **làm Giai đoạn 4 trước Giai đoạn 3**. Lý do:
+
+- Hành vi "vào vùng cấm" dùng lại mô hình pose đang chạy, nên không cần mô hình mới hay thiết bị mới.
+- Cổng video (Giai đoạn 3) có lợi nhất khi nhiều chương trình cùng xem một camera. Hiện chỉ có một detector và một camera.
+- Độ chính xác (1B) và Jetson (5) còn chờ video và thiết bị.
+
+Vẫn theo luồng QOVA: một lần chạy AI, theo dõi người, rồi áp nhiều luật vùng (`forbidden`, `dwell`).
+
+### A. Đóng Giai đoạn 2
+
+#### A1. Đổi vùng mà camera không bị ngắt (M), phần còn lại của 2.2
+- Hiện nay web dừng rồi bật lại camera mỗi khi lưu vùng, nên người đang ngồi bị báo thêm một lần.
+- Detector hỏi CameraService mỗi 10 giây. Vùng đổi thì áp dụng ngay trên camera đang chạy; địa chỉ, mật khẩu hoặc fps đổi thì mới kết nối lại. CameraService tạm lỗi thì giữ cấu hình cũ.
+- Tiêu chí: thêm một vùng mới thì số lần nối lại không tăng, và lượt ngồi ở vùng cũ không bị báo lại.
+- File: `streaming/manager.py`, `streaming/reader.py`, `ScenarioManager.vue`, `tests/test_manager.py`, `tests/test_stream_worker.py`
+- Kiểm tra: lệnh unittest ở 1.2, rồi thử với camera giả
+- Blocked by: không
+
+#### A2. Test tự chạy trên GitHub (S), là bước 2.4
+- Test Python của Detection, Report, System; test .NET; test, kiểm kiểu và build web.
+- Tiêu chí: cố ý làm hỏng một test thì GitHub báo đỏ.
+- File: `.github/workflows/test.yml` (mới)
+- Blocked by: không để viết; phải đẩy code lên GitHub mới thử được
+
+### B. Hành vi thứ hai: "vào vùng cấm"
+
+#### B1. Tách luật khỏi mô hình (M), là bước 4.1
+- Chạy pose và theo dõi người một lần mỗi khung, rồi đưa cho từng luật. Lượt ngồi hiện tại thành một luật trong số đó.
+- Tiêu chí: chạy lại khớp xương đã lưu của `ngoi-01` thì kết quả "ngồi" giống hệt trước khi tách.
+- File: `domain/episode.py`, `application/scenario_runtime.py`, `application/detection_pipeline.py`, `streaming/reader.py`, test
+- Kiểm tra: lệnh unittest ở 1.2
+- Blocked by: A1, vì cùng sửa `reader.py`
+
+#### B2. Vị trí chân và luật vùng cấm (M)
+- Lấy điểm chạm sàn từ hai cổ chân; không thấy cổ chân thì dùng giữa cạnh dưới của khung người.
+- Có người trong vùng quá số giây đã đặt thì báo. Một người, một lần vào, một cảnh báo; còn ở trong thì nhắc lại sau 10 phút.
+- **Luật ngồi vẫn dùng vị trí hông**, để vùng `zone-2` đang dùng không phải vẽ lại.
+- Tiêu chí: đứng ngoài vùng nhưng thân trên nằm trong vùng thì không báo; đi lướt qua dưới số giây đã đặt thì không báo.
+- File: `domain/` (luật mới), `inference/detector.py`, test
+- Kiểm tra: lệnh unittest ở 1.2
+- Blocked by: B1
+
+#### B3. Lưu và nhận hành vi mới (M)
+- Thêm số giây cho từng vùng trong CameraService (vùng cũ để trống, chạy như hiện nay), đăng ký detector, thêm `RESTRICTED_AREA` vào danh mục hành vi.
+- File: CameraService `db/models.py`, `db/bootstrap.py`, `schemas/scenario.py`, `services/scenario_service.py`, `services/camera_service.py`; AlertService `store.py`
+- Kiểm tra: `python CameraService/tests/verify_phase2a.py`, `python AlertService/tests/verify_phase2c.py`
+- Blocked by: B2
+
+#### B4. Màn hình web (S)
+- Chọn hành vi khi vẽ vùng, nhập số giây, hiện "Đã ở trong vùng … giây" trong chi tiết cảnh báo.
+- File: `ScenarioManager.vue`, `EventDetail.vue`, `core/labels.ts`, test web
+- Kiểm tra: test, kiểm kiểu và build web; đi hết luồng với camera giả
+- Blocked by: B3
+
+**Điểm dừng:** bạn vẽ một vùng cấm trên camera thật và đi vào thử.
+
+### C. Giảm tải AI (S), là bước 4.4
+- Đo ngày 2026-12-23: một camera đang dùng khoảng 5,4 trên 16 nhân CPU.
+- Thử mô hình dạng OpenVINO và ONNX. Chỉ đổi khi nhẹ hơn và kết quả trên `ngoi-01` không kém đi.
+- Kiểm tra: chạy lại `ngoi-01`, so tải CPU trước và sau trong cùng điều kiện
+- Blocked by: B1
+
+### Sau chặng này
+
+Tiếp theo: [nhận ra người ngã và nằm bất động](nhan-nga-va-nam-bat-dong.md), đã duyệt.
+
+Giai đoạn 3 khi có thêm detector hoặc cần hình trực tiếp mượt hơn; 1B khi có thêm video; Giai đoạn 5 khi có Jetson.
+
+### Ngoài phạm vi chặng này
+
+- Ngã, nằm, mũ, áo, FaceID: cần video hoặc mô hình riêng.
+- Giờ cấm theo lịch: bản đầu giám sát suốt ngày đêm.
+- Đếm người, gửi email hoặc Zalo, PLC.
+
+### Cần bạn quyết định
+
+| # | Câu hỏi | Đề xuất |
+|---|---|---|
+| Q9 | Làm "vào vùng cấm" trước cổng video? | Có |
+| Q10 | Ở trong vùng cấm bao lâu thì báo? | Mặc định 3 giây, đổi được cho từng vùng |
+
+### Giả định
+
+- Mức độ mặc định của "vào vùng cấm" là Cảnh báo; đổi được trong Danh mục hành vi.
+- Làm trên `main`, không tạo nhánh. Chỉ commit hoặc push khi bạn yêu cầu.
 
 ## Vấn đề tìm thấy
 
@@ -180,20 +286,20 @@ Kích cỡ: S = 1–2 file, M = 3–5 file.
 
 **Đạt khi:** `docker compose restart detection-sitting` xong, camera đang giám sát tự chạy lại trong 30 giây.
 
-#### 2.1 Nhớ ý định của người dùng (M)
+#### 2.1 Nhớ ý định của người dùng (M): đã xong ngày 2026-12-23, làm khác bản dưới, xem "Tự chạy lại và sai mật khẩu"
 - Thêm cột `monitoring_enabled` (mặc định `false`), tách khỏi `is_active`. Bấm Bắt đầu/Dừng sẽ cập nhật cột này. API web giữ nguyên.
 - File: CameraService `db/models.py`, `db/bootstrap.py`, `services/camera_service.py`, `routers/cameras.py`; detector `infrastructure/camera_client.py`
 - Kiểm tra: `python CameraService/tests/verify_phase2a.py`
 - Blocked by: 1.4
 
-#### 2.2 Detector tự đồng bộ (M)
+#### 2.2 Detector tự đồng bộ (M): xong một phần ngày 2026-12-23, chưa tự áp dụng cấu hình mới
 - Mỗi 10 giây so danh sách camera cần chạy với camera đang chạy; chỉ khởi động lại camera có cấu hình thay đổi.
 - CameraService tạm lỗi thì camera đang chạy vẫn tiếp tục.
 - File: `streaming/manager.py`, `streaming/reconciler.py` (mới), `main.py`, `tests/test_reconciler.py` (mới)
 - Kiểm tra: lệnh unittest ở 1.2, rồi khởi động lại container
 - Blocked by: 2.1
 
-#### 2.3 Dọn minh chứng cũ (S)
+#### 2.3 Dọn minh chứng cũ (S): đã xong ngày 2026-12-23, đang ở chế độ chỉ liệt kê, chờ bạn đồng ý mới bật xóa
 - Xóa ảnh và clip quá 30 ngày. Mặc định **chỉ liệt kê**, bật xóa thật bằng biến môi trường sau khi bạn xem danh sách.
 - Màn sức khỏe hiện đúng trạng thái dọn dẹp.
 - File: `workers/retention.py` (mới), `main.py`, `SystemService/app/main.py`, `tests/test_retention.py` (mới)
@@ -330,7 +436,7 @@ Từ máy chủ:   CameraService ──► bản sao cấu hình trên Jetson
 ## Giả định
 
 - Tối đa 2 camera mỗi detector như cấu hình hiện tại, chạy bằng CPU.
-- Mỗi giai đoạn làm trên một nhánh riêng; chỉ commit hoặc push khi bạn yêu cầu.
+- Làm trên `main`, không tạo nhánh mới nếu bạn chưa đồng ý; chỉ commit hoặc push khi bạn yêu cầu.
 - Code sửa đến đâu thì cập nhật bài học tương ứng trong `docs/learn/` đến đó.
 
 ## Chưa xác định
@@ -353,11 +459,11 @@ Từ máy chủ:   CameraService ──► bản sao cấu hình trên Jetson
 
 | Giai đoạn | Trạng thái |
 |---|---|
-| 1. Cảnh báo đúng, không lặp | Xong ngày 2026-12-23, chưa commit. 52 unit test, ba script `verify_*` và thử với camera thật (EZVIZ C6N) đều chạy |
-| 1B. Đo và nâng độ chính xác | Chờ video thật |
-| 2. Tự chạy lại, không đầy ổ đĩa | Chưa bắt đầu |
-| 3. Cổng video dùng chung | Chưa bắt đầu |
-| 4. Một mô hình, nhiều hành vi | Chưa bắt đầu |
+| 1. Cảnh báo đúng, không lặp | Xong ngày 2026-12-23. 52 unit test, ba script `verify_*` và thử với camera thật (EZVIZ C6N) đều chạy |
+| 1B. Đo và nâng độ chính xác | Đã sửa luật ngồi trên một video thật. Còn chờ thêm video để đo chung |
+| 2. Tự chạy lại, không đầy ổ đĩa | Code xong. Còn chạy A2 trên GitHub và quyết định bật tự xóa |
+| 3. Cổng video dùng chung | Chưa bắt đầu, đề xuất làm sau Giai đoạn 4 |
+| 4. Một mô hình, nhiều hành vi | Vùng cấm và giảm CPU đã xong, chạy đúng trên camera thật |
 | 5. Jetson | Hoãn tới khi có thiết bị |
 
 ## Số đo
@@ -379,7 +485,7 @@ Từ máy chủ:   CameraService ──► bản sao cấu hình trên Jetson
 - **Bỏ sót khi ngồi ngả lưng.** Một người ngồi ghế xoay suốt khoảng 60 giây, thấy đủ khớp, độ chắc chắn 0,81–0,85, nhưng cả 10 lần lấy mẫu đều ra `OTHER`. Góc hông đo được 127–144° trong khi luật đòi tối đa 125°; góc gối 102–107° thì đạt. **Đã sửa cùng ngày**, xem bảng dưới.
 - **Ngồi thẳng thì báo đúng.** Cảnh báo có ảnh, khung xương khớp người và clip H.264, `dwellSec` khoảng 10.
 - **Hai vùng chồng nhau sinh hai cảnh báo** cho cùng một lần ngồi, vì lượt ngồi tính theo từng vùng. Đúng thiết kế, nhưng web nên cảnh báo khi vẽ vùng trùng.
-- **Sai mật khẩu camera thì worker vẫn thử lại mỗi 2 giây**, có thể làm camera tự khóa, và web không cho biết lý do. Đưa vào 2.2: gặp lỗi 401 thì chờ lâu dần và báo ra web.
+- **Sai mật khẩu camera thì worker vẫn thử lại mỗi 2 giây**, có thể làm camera tự khóa, và web không cho biết lý do. **Đã sửa cùng ngày**, xem cuối trang.
 - **Đổi kịch bản làm camera chạy lại**, nên lượt ngồi đang có bị quên và người đang ngồi được báo thêm một lần.
 
 ### Luật ngồi mới, làm sớm một phần của 1.8 (2026-12-23)
@@ -402,3 +508,20 @@ Video 5 phút từ camera thật, 1.843 khung, gắn nhãn bằng mắt theo t�
 - **Còn báo nhầm:** người nằm đắp chăn bị gọi là ngồi ở cuối video, cả luật cũ và mới. Tránh vẽ vùng trùm lên giường.
 - Ngồi xổm và quỳ vẫn tính là ngồi, chờ quyết định Q6.
 - Ngưỡng 0,45 chọn trên chính video này, nên các số trên không phải độ chính xác chung. Vẫn cần bộ video ở 1.6.
+
+### Sửa lỗi báo lặp một người (2026-12-23)
+
+- **Hiện tượng:** 2 trong 10 cảnh báo thật là báo lại cùng một người sau 16–21 giây.
+- **Nguyên nhân:** model vẽ hai khung lồng nhau lên một người (khung cao tới bàn chân, khung ngắn hơn). Cả hai cùng vượt ngưỡng tin cậy thì mỗi khung thành một người.
+- **Sửa:** gộp hai khung khi các khớp gần như trùng chỗ (lệch giữa không quá 0,15 lần chiều cao khung). Trên clip thật, khung trùng lệch tối đa 0,11; hai người khác nhau lệch ít nhất 0,38.
+- **Kết quả:** chạy lại clip của các cảnh báo bị lặp với 48 tổ hợp thời điểm và ngưỡng: trước sửa 8 lần báo lặp, sau sửa 0. Clip có hai người ngồi cạnh nhau vẫn tính là hai.
+- **Chưa biết:** hai người che nhau gần như hoàn toàn thì chưa có video thật để kiểm tra.
+
+### Tự chạy lại và sai mật khẩu (2026-12-23)
+
+- **Tự chạy lại:** danh sách camera đang bật nằm ở `/data/evidence/.state/running-cameras.json`. Đã thử `docker restart` và `docker kill` với camera thật: có hình lại ngay khi service sẵn sàng.
+- **Khác kế hoạch 2.1:** lưu file ở detector thay vì thêm cột `monitoring_enabled`. Lý do: không phải đổi cơ sở dữ liệu. Khi có nhiều detector hoặc máy biên thì phải chuyển về CameraService.
+- **Sai mật khẩu:** thử lại sau 1, 5 rồi 15 phút thay vì mỗi 2 giây; lỗi khác sau 2, 5, 10 rồi 15 giây. Bật lại hoặc lưu mật khẩu mới thì thử ngay.
+- **Lý do hiện trên web:** sai mật khẩu, sai đường dẫn, không tìm thấy camera, hoặc chưa rõ. Đã thử với camera giả có mật khẩu.
+- **Còn lại của 2.2:** đổi kịch bản vẫn phải dừng rồi bật lại worker.
+- **Chưa biết:** camera thật tự khóa sau mấy lần sai, và có trả mã lỗi giống camera giả không. Không thử trên camera thật để tránh làm nó bị khóa.

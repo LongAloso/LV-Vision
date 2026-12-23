@@ -3,7 +3,7 @@ const services: Record<string, { name: string; impact: string }> = {
   identity: { name: 'Đăng nhập', impact: 'Không ai đăng nhập được.' },
   gateway: { name: 'Cổng kết nối', impact: 'Trang web không lấy được dữ liệu.' },
   'camera-service': { name: 'Quản lý camera', impact: 'Không xem hoặc sửa được camera và vùng giám sát.' },
-  'detection-sitting': { name: 'Phát hiện người ngồi', impact: 'Không phát hiện được vi phạm mới.' },
+  'detection-sitting': { name: 'Phát hiện hành vi', impact: 'Không phát hiện được vi phạm mới.' },
   'alert-service': { name: 'Cảnh báo', impact: 'Không lưu và không xem được cảnh báo.' },
   'report-service': { name: 'Báo cáo', impact: 'Không mở được các trang báo cáo.' },
   'notification-service': { name: 'Thông báo', impact: 'Không có thông báo tức thời trên web.' },

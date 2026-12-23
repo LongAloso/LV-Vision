@@ -3,7 +3,7 @@ import type { Alert } from '../../../core/api/types';
 export const isOpen = (alert: Pick<Alert, 'status'>) => !['CLOSED', 'FALSE_POSITIVE'].includes(alert.status);
 
 /** Zones that reported the same person at the same moment, because the zones overlap. */
-export function sameSitting(alert: Alert, others: Alert[]): string[] {
+export function samePerson(alert: Alert, others: Alert[]): string[] {
   const track = alert.metrics?.trackId;
   if (track === undefined) return [];
   return others.filter(item => item.id !== alert.id && item.cameraId === alert.cameraId && item.zoneId !== alert.zoneId
@@ -26,7 +26,7 @@ export function cropAround(bbox: number[], width: number, height: number, ratio:
 /** Measurements for people who tune the detector, with readable names. */
 const metricNames: Record<string, string> = {
   torsoAngleDeg: 'Góc thân người', hipKneeAngleDeg: 'Góc hông và gối', motionPx: 'Độ dịch chuyển', maxMotionPx: 'Dịch chuyển lớn nhất',
-  trackId: 'Số theo dõi người', episodeId: 'Mã lượt ngồi', dwellSec: 'Đã ngồi', repeat: 'Số lần nhắc lại',
+  trackId: 'Số theo dõi người', episodeId: 'Mã lượt vi phạm', dwellSec: 'Thời gian vi phạm', repeat: 'Số lần nhắc lại',
   zoneMode: 'Cách xét vùng', template: 'Mẫu phát hiện',
 };
 export function metricRow(key: string, value: unknown): { name: string; value: string } {

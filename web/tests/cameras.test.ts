@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { edgesCross, insidePolygon, overlapShare, polygonArea, type Point } from '../src/modules/cameras/domain/geometry.ts';
+import { problemText, retryText } from '../src/core/cameraProblems.ts';
 import { buildRtspUrl, cameraBrands, hostProblem } from '../src/modules/cameras/domain/rtsp.ts';
 
 const square = (x: number, y: number, size: number): Point[] =>
@@ -40,4 +41,18 @@ test('camera address mistakes are explained', () => {
   assert.equal(hostProblem('192.168.1.50'), '');
   assert.equal(hostProblem('camera.lan'), '');
   for (const bad of ['', 'rtsp://10.0.0.1', '192.168.1.50:554', '192.168.1', '192.168.1.300']) assert.notEqual(hostProblem(bad), '', bad);
+});
+
+test('each connection problem has its own words, and new ones fall back', () => {
+  const labels = ['wrong_credentials', 'wrong_path', 'unreachable', 'unknown'].map(reason => problemText(reason).label);
+  assert.equal(new Set(labels).size, 4);
+  assert.equal(problemText('wrong_credentials').label, 'Sai mật khẩu');
+  for (const other of [undefined, null, '', 'added_later']) assert.equal(problemText(other).label, problemText('unknown').label);
+});
+
+test('the next try is told in seconds or minutes', () => {
+  assert.match(retryText(12), /12 giây/);
+  assert.match(retryText(890), /khoảng 15 phút/);
+  assert.match(retryText(0), /đang thử lại/);
+  assert.match(retryText(null), /vẫn đang tự thử lại/);
 });

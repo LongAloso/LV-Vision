@@ -8,6 +8,8 @@ export interface Place { id: string; name: string; floor: string | null; descrip
 export interface Scenario {
   id: string; cameraId: string; behaviorCode: string; behaviorVersion: string;
   zoneId: string; zonePolygon: number[][]; zoneMode: 'ANY' | 'ALL';
+  /** Seconds before an alert; null uses the behaviour's default. */
+  dwellSeconds: number | null;
   detectorUrl: string; enabled: boolean;
 }
 export interface DetectorCapability { behaviorCode: string; detectorUrl: string }
@@ -32,10 +34,10 @@ export interface Health {
   cameras: Camera[]; workers: { cameraId: string; state?: string; fps?: number }[];
   redisQueues: { name: string; length: number | null }[]; plcDevices: unknown[];
   resources: { scope: string; cpuPercent: number; memoryPercent: number; diskPercent: number; gpu: unknown };
-  storage: { retentionDays: number; usedBytes: number; freeBytes: number; estimated30DayBytes: number | null; cleanupEnabled: boolean };
+  storage: { retentionDays: number; usedBytes: number; freeBytes: number; estimated30DayBytes: number | null; cleanupEnabled: boolean; expiredFiles?: number | null; expiredBytes?: number | null };
 }
 export interface ReportSummary {
-  from: string; to: string; timezone: 'UTC'; total: number; open: number;
+  from: string; to: string; timezone: 'Asia/Ho_Chi_Minh'; total: number; open: number;
   critical: number; falsePositive: number;
   daily: { day: string; count: number }[];
   bySeverity: { severity: string; count: number }[];

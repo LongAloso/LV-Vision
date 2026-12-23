@@ -3,7 +3,9 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from app.domain.posture import posture_metrics
+from app.domain.duplicates import one_box_per_person
+from app.domain.movement import Movement
+from app.domain.posture import is_lying, posture_metrics
 from app.domain.zone import Point, point_in_polygon
 from app.inference.model_loader import PoseModel
 
@@ -23,6 +25,16 @@ class PoseDetection:
     torso_angle_deg: float
     hip_knee_angle_deg: float
     anchor: Point
+    movement: Movement = Movement()
+
+    @property
+    def foot(self) -> Point:
+        """Where the person touches the floor; the bottom of the box when no ankle is visible."""
+        ankles = [self.skeleton[index] for index in (15, 16) if self.skeleton[index] != [0, 0]]
+        if ankles:
+            return sum(x for x, _ in ankles) / len(ankles), sum(y for _, y in ankles) / len(ankles)
+        x, y, width, height = self.bbox
+        return x + width / 2, y + height
 
 
 class SittingDetector:
@@ -52,6 +64,8 @@ class SittingDetector:
                     joints.append(None)
                     skeleton.append([0, 0])
             posture, torso_angle, hip_angle = posture_metrics(joints)
+            if posture != "SITTING" and is_lying(joints, x2 - x1, y2 - y1):
+                posture = "LYING"
             hips = [joints[index] for index in (11, 12) if joints[index] is not None]
             center = ((sum(point[0] for point in hips) / len(hips)),
                       (sum(point[1] for point in hips) / len(hips))) if hips else ((x1 + x2) / 2, y2)
@@ -60,7 +74,8 @@ class SittingDetector:
                 confidence=round(float(confidence), 4), posture=posture,
                 in_zone=bool(polygon and point_in_polygon(center, polygon)), zone_id=zone_id,
                 torso_angle_deg=torso_angle, hip_knee_angle_deg=hip_angle, anchor=center))
-        return output
+        kept = one_box_per_person([(item.skeleton, max(item.bbox[2:]), item.confidence) for item in output])
+        return [output[index] for index in kept]
 
 
 def decode_image(raw: bytes) -> np.ndarray:

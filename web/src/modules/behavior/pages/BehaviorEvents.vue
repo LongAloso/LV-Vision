@@ -13,7 +13,7 @@ import StateBlock from '../../../ui/StateBlock.vue';
 import StatusPill from '../../../ui/StatusPill.vue';
 import EventDetail from '../components/EventDetail.vue';
 import { useThumbnails } from '../composables/useThumbnails';
-import { sameSitting } from '../domain/alerts';
+import { samePerson } from '../domain/alerts';
 
 const pageSize = 20;
 const route = useRoute(); const router = useRouter();
@@ -109,8 +109,8 @@ onUnmounted(() => { wide.removeEventListener('change', onWidth); window.clearTim
             <span class="text">
               <span class="top"><strong>{{ item.behaviorName }}</strong><time class="num" :datetime="item.detectedAt">{{ formatTime(item.detectedAt) }}</time></span>
               <span class="sub">{{ item.cameraName }}, {{ item.zoneId }}</span>
-              <span class="tags"><StatusPill v-bind="alertStatusLabel(item.status)" /><span class="sub">{{ severityLabel(item.severity).text }}<template v-if="dwellText(item.metrics)">, ngồi {{ dwellText(item.metrics) }}</template><template v-if="Number(item.metrics.repeat)">, nhắc lại lần {{ item.metrics.repeat }}</template></span></span>
-              <span v-if="sameSitting(item, alerts).length" class="twin">Cùng một lần ngồi với cảnh báo ở {{ sameSitting(item, alerts).join(', ') }}, do hai vùng trùng nhau</span>
+              <span class="tags"><StatusPill v-bind="alertStatusLabel(item.status)" /><span class="sub">{{ severityLabel(item.severity).text }}<template v-if="dwellText(item)">, {{ dwellText(item) }}</template><template v-if="Number(item.metrics.repeat)">, nhắc lại lần {{ item.metrics.repeat }}</template></span></span>
+              <span v-if="samePerson(item, alerts).length" class="twin">Cùng một người và cùng lúc với cảnh báo ở {{ samePerson(item, alerts).join(', ') }}, do hai vùng trùng nhau</span>
             </span>
           </button>
         </section>
@@ -119,7 +119,7 @@ onUnmounted(() => { wide.removeEventListener('change', onWidth); window.clearTim
     </section>
     <EventDetail v-if="selected" :alert-id="selected" :refresh-tick="detailTick" class="detail-pane" @close="closeDetail" @changed="load" />
   </div>
-  <p v-if="storage" class="muted small storage">Ảnh và clip đang dùng {{ formatBytes(storage.usedBytes) }}, ổ đĩa còn trống {{ formatBytes(storage.freeBytes) }}. Mục tiêu lưu {{ storage.retentionDays }} ngày<template v-if="storage.estimated30DayBytes !== null">, ước tính cần {{ formatBytes(storage.estimated30DayBytes) }}</template>.<template v-if="!storage.cleanupEnabled"> Hệ thống chưa tự xóa dữ liệu cũ.</template></p>
+  <p v-if="storage" class="muted small storage">Ảnh và clip đang dùng {{ formatBytes(storage.usedBytes) }}, ổ đĩa còn trống {{ formatBytes(storage.freeBytes) }}. Mục tiêu lưu {{ storage.retentionDays }} ngày<template v-if="storage.estimated30DayBytes !== null">, ước tính cần {{ formatBytes(storage.estimated30DayBytes) }}</template>.<template v-if="!storage.cleanupEnabled"> Tự xóa dữ liệu cũ đang tắt.</template></p>
 </template>
 
 <style scoped>

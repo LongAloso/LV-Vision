@@ -7,8 +7,8 @@ Trang **Tổng quan an toàn** đếm cảnh báo thật đã lưu. Trang **Báo
 ## 2. Nghiệp vụ
 
 - Chỉ người có `Alert.Read` hoặc `Alert.Manage` mới xem/tải báo cáo. `ReportService` kiểm JWT và hỏi IdentityService về phiên hiện hành, giống `AlertService`.
-- Ngày lọc theo UTC, mặc định 30 ngày gần nhất, tối đa 366 ngày. Mốc `to` bao gồm trọn ngày. `open` là `NEW`, `ASSIGNED`, `ACKNOWLEDGED`; `falsePositive` đếm riêng nhưng vẫn nằm trong `total`.
-- Xuất Excel tối đa 10.000 cảnh báo mỗi yêu cầu. Nếu vượt, người dùng thu hẹp khoảng ngày hoặc camera. File chứa một dòng mỗi cảnh báo, không có tên người/ảnh/clip, và thời gian ghi rõ UTC.
+- Ngày lọc theo giờ Việt Nam, mặc định 30 ngày gần nhất, tối đa 366 ngày. Mốc `to` bao gồm trọn ngày. `open` là `NEW`, `ASSIGNED`, `ACKNOWLEDGED`; `falsePositive` đếm riêng nhưng vẫn nằm trong `total`.
+- Xuất Excel tối đa 10.000 cảnh báo mỗi yêu cầu. Nếu vượt, người dùng thu hẹp khoảng ngày hoặc camera. File chứa một dòng mỗi cảnh báo, không có tên người/ảnh/clip, và thời gian ghi theo giờ Việt Nam.
 - Camera/behavior lấy từ bản ghi cảnh báo tại thời điểm phát hiện. Đổi tên camera về sau không sửa lịch sử. Báo cáo không cộng số camera không có cảnh báo.
 
 ## 3. Luồng
@@ -32,7 +32,7 @@ Web → Gateway /reportservice/* → ReportService :5104 → SQL chỉ đọc �
 | `web/src/modules/reports/pages/StatisticsReport.vue` | Bộ lọc, bảng tổng hợp và tải Excel. |
 | `SystemService/app/main.py` | Theo dõi health của ReportService riêng; service khác vẫn chạy khi báo cáo lỗi. |
 
-SQL dùng tham số, không ghép đầu vào người dùng thành tên cột hay điều kiện SQL. Ví dụ khoảng ngày dùng `detected_at >= :start AND detected_at < :end`, trong đó `end` là 00:00 UTC của ngày kế tiếp. Vì thế sự kiện lúc 23:59:59 của ngày `to` vẫn được tính.
+SQL dùng tham số, không ghép đầu vào người dùng thành tên cột hay điều kiện SQL. Ví dụ khoảng ngày dùng `detected_at >= :start AND detected_at < :end`, trong đó `end` là 00:00 giờ Việt Nam của ngày kế tiếp. Vì thế sự kiện lúc 23:59:59 của ngày `to` vẫn được tính.
 
 ## 5. Kiến thức liên quan
 

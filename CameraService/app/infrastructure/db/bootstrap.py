@@ -11,6 +11,7 @@ def initialize() -> None:
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE camera.cameras ALTER COLUMN rtsp_url TYPE TEXT"))
+        connection.execute(text("ALTER TABLE camera.scenarios ADD COLUMN IF NOT EXISTS dwell_seconds INTEGER"))
         for camera_id, value in connection.execute(text("SELECT id, rtsp_url FROM camera.cameras")).all():
             if value.startswith("enc:v1:"):
                 decrypt_rtsp(value)

@@ -1,6 +1,7 @@
 FROM python:3.11-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+# OMP_WAIT_POLICY: threads sleep between frames; by default they spin and burn whole cores.
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE \
     YOLO_CONFIG_DIR=/data/config MPLCONFIGDIR=/tmp/matplotlib
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
@@ -9,8 +10,10 @@ RUN pip install --no-cache-dir torch==2.6.0 torchvision==0.21.0 \
     --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-RUN mkdir -p /models && python -c "from ultralytics import YOLO; YOLO('yolo11n-pose.pt')" \
-    && mv yolo11n-pose.pt /models/model.pt
+RUN mkdir -p /models && python -c "from ultralytics import YOLO; YOLO('yolo11s-pose.pt')" \
+    && mv yolo11s-pose.pt /models/model.pt
+COPY convert_model.py .
+RUN python convert_model.py /models/model.pt && rm convert_model.py
 # After the model layers, so that they stay cached. Used to write H.264 clips.
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*

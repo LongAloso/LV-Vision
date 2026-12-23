@@ -2,12 +2,13 @@
 import { computed } from 'vue';
 import type { Camera } from '../../../core/api/types';
 import { can } from '../../../core/auth/session';
-import { activeZones, cameraState, cameraStatus } from '../../../core/stores/fleet';
+import { activeZones, cameraProblem, cameraState, cameraStatus } from '../../../core/stores/fleet';
 
 const props = defineProps<{ camera: Camera; frame?: string; busy: boolean; focused: boolean }>();
 defineEmits<{ start: []; stop: []; focus: [] }>();
 const state = computed(() => cameraState(props.camera.id));
 const zones = computed(() => activeZones(props.camera.id).length);
+const problem = computed(() => cameraProblem(props.camera.id));
 const status = computed(() => cameraStatus(props.camera.id));
 const watched = computed(() => state.value === 'live' && zones.value > 0);
 </script>
@@ -23,8 +24,8 @@ const watched = computed(() => state.value === 'live' && zones.value > 0);
           <i class="pi pi-spinner pi-spin" aria-hidden="true" /><strong>Đang chờ hình từ camera…</strong>
         </template>
         <template v-else-if="state === 'unreachable'">
-          <strong>Không kết nối được camera</strong>
-          <p>Thường do camera mất điện, sai địa chỉ IP hoặc sai mật khẩu. Hệ thống vẫn đang tự thử lại.</p>
+          <strong>{{ problem.title }}</strong>
+          <p>{{ problem.advice }} {{ problem.retry }}</p>
           <RouterLink v-if="can('Camera.Manage')" class="btn small" :to="{ path: '/camera-management', query: { edit: camera.id } }">Kiểm tra kết nối</RouterLink>
         </template>
         <template v-else-if="state === 'stopped'">

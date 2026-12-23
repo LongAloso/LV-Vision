@@ -13,6 +13,7 @@ class ScenarioWrite(ApiModel):
     zone_id: str = Field(min_length=1, max_length=80)
     zone_polygon: list[tuple[float, float]] = Field(min_length=3)
     zone_mode: Literal["ANY", "ALL"] = "ANY"
+    dwell_seconds: int | None = Field(default=None, ge=1, le=600)
     detector_url: str = Field(default="http://detection-sitting:8001/detect", pattern=r"^https?://", max_length=500)
     enabled: bool = True
 

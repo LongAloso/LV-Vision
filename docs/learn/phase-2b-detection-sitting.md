@@ -14,11 +14,20 @@ Một camera có kịch bản `PERSON_SITTING` với polygon lối đi. Worker l
 - Không ngồi quá 5 giây thì lượt kết thúc. Mất dấu rồi hiện lại đúng chỗ cũ trong 30 giây thì vẫn là lượt cũ.
 - Redis hoặc ổ đĩa lỗi thì thử gửi lại sau 5 giây.
 
-Đổi hai mốc thời gian bằng `SITTING_CONFIRM_SECONDS` và `SITTING_REPEAT_SECONDS`. `POST /detect` chỉ có một ảnh nên không áp dụng lượt ngồi: `publish=true` phát event ngay.
+Mỗi vùng có thể đặt số giây riêng trên web; bỏ trống thì dùng `SITTING_CONFIRM_SECONDS`. Mốc nhắc lại là `SITTING_REPEAT_SECONDS`.
 
-Preview giám sát vẽ khớp xương của mọi người được model nhận ra (độ chắc chắn từ 0,4) và đường vùng đang bật. Camera chưa gán kịch bản vẫn trả ảnh gốc để không tự kích hoạt hành vi AI.
+**Hành vi thứ hai, `RESTRICTED_AREA` (vào vùng cấm),** dùng chung mọi quy tắc về lượt ở trên, chỉ khác điều kiện: có người trong vùng, tư thế nào cũng tính, mặc định đủ 3 giây thì báo. Vị trí người là chỗ chân chạm sàn (trung bình hai cổ chân; không thấy cổ chân thì lấy giữa cạnh dưới khung người), nên người đứng ngoài mà thân trên che lên vùng thì không bị báo. Hành vi ngồi vẫn xét điểm hông. `POST /detect` chỉ có một ảnh nên không áp dụng lượt ngồi: `publish=true` phát event ngay.
 
-Model [YOLO11n pose](https://docs.ultralytics.com/models/yolo11) dự đoán người và 17 keypoint; nhãn `PERSON_SITTING` là quy tắc hình học trong code của dự án, **không phải class có sẵn của model**. Ảnh thử tạo trong repo giúp kiểm pipeline nhưng chưa xác định precision/recall của camera hiện trường. [Ultralytics trên PyPI](https://pypi.org/project/ultralytics/8.3.253/) công bố AGPL-3.0; cần xét giấy phép trước triển khai thương mại mã đóng.
+**`FALL` (bị ngã) và `LYING_MOTIONLESS` (nằm bất động), đang thử nghiệm.** Vị trí xét theo điểm hông.
+
+- Ngã: vai hạ xuống ít nhất 1,2 lần chiều dài thân trong 2 giây, rồi vẫn nằm hoặc rất thấp trong 3 giây. AI mất dấu người vừa ngã thì vẫn tính là còn nằm, tối đa 10 giây, trừ khi thấy có người ở đúng chỗ đó.
+- Nằm bất động: nằm và gần như không dịch chuyển trong 30 giây.
+- Hai luật này nhận cả khung người có độ chắc chắn từ 0,2, vì AI kém chắc chắn hơn nhiều với người nằm.
+- Kết quả đo và giới hạn: [kế hoạch](../../plans/pending/nhan-nga-va-nam-bat-dong.md).
+
+Preview giám sát vẽ khớp xương của mọi người được model nhận ra (độ chắc chắn từ 0,4) và đường vùng đang bật; khung màu cam là người đang vi phạm vùng nào đó. Camera chưa gán kịch bản vẫn trả ảnh gốc để không tự kích hoạt hành vi AI.
+
+Model [YOLO11s pose](https://docs.ultralytics.com/models/yolo11) dự đoán người và 17 keypoint; nhãn `PERSON_SITTING` là quy tắc hình học trong code của dự án, **không phải class có sẵn của model**. Ảnh thử tạo trong repo giúp kiểm pipeline nhưng chưa xác định precision/recall của camera hiện trường. [Ultralytics trên PyPI](https://pypi.org/project/ultralytics/8.3.253/) công bố AGPL-3.0; cần xét giấy phép trước triển khai thương mại mã đóng.
 
 Luật cũ dựa vào góc hông và góc gối, nên **bỏ sót** người ngồi quay mặt vào camera (ảnh [`seated-worker-frontal.png`](../../DetectionSittingService/tests/fixtures/seated-worker-frontal.png)) hoặc ngồi ngả lưng: góc trên ảnh thay đổi theo hướng quay. Luật hiện tại đo **gối thấp hơn hông bao nhiêu so với chiều dài thân**. Đứng thì đùi thả thẳng xuống (từ 0,6 trở lên), ngồi thì đùi đưa ra trước (thường 0,1–0,45), quay hướng nào cũng vậy. Cả ảnh trên và ảnh nhìn ngang [`seated-worker.png`](../../DetectionSittingService/tests/fixtures/seated-worker.png) nay đều ra `SITTING`.
 
@@ -49,22 +58,29 @@ alert-service (2C) → vision:clip:jobs lv.clip.requested → clip worker
 | [`api/routers/streams.py`](../../DetectionSittingService/app/api/routers/streams.py) | Bắt đầu/dừng/xem RTSP worker theo cameraId, tối đa hai camera/container; preview có thể chọn ảnh chú thích hoặc ảnh sạch. |
 | [`inference/detector.py`](../../DetectionSittingService/app/inference/detector.py) | Gọi YOLO11 pose và đọc bbox/keypoint; có lock để nhiều camera không dùng model cùng lúc. |
 | [`domain/posture.py`](../../DetectionSittingService/app/domain/posture.py) | Luật tư thế: SITTING khi thân không nghiêng quá 60° và gối thấp hơn hông không quá 0,45 lần chiều dài thân. Không thấy vai, hông hoặc gối thì UNKNOWN. Đây là heuristic cần hiệu chỉnh hiện trường. |
+| [`domain/rules.py`](../../DetectionSittingService/app/domain/rules.py) | Mỗi hành vi một luật: có, không, hoặc chưa rõ. AI chỉ chạy một lần mỗi khung hình rồi hỏi từng luật, nên thêm hành vi gần như không tốn thêm CPU. |
+| [`domain/duplicates.py`](../../DetectionSittingService/app/domain/duplicates.py) | Bỏ khung thừa khi model vẽ hai khung lên cùng một người: các khớp trùng chỗ thì giữ khung chắc chắn hơn. Không có bước này, một người ngồi có thể bị báo hai lần. |
 | [`domain/zone.py`](../../DetectionSittingService/app/domain/zone.py) | Kiểm điểm hông thuộc polygon, tính cả đường biên. |
 | [`infrastructure/evidence_store.py`](../../DetectionSittingService/app/infrastructure/evidence_store.py) | Vẽ bbox/skeleton vào ảnh minh chứng và vẽ pose/vùng vào bản preview trong bộ nhớ. |
 | [`application/detection_pipeline.py`](../../DetectionSittingService/app/application/detection_pipeline.py) | Gom kết quả AI, vùng, ảnh và event; cùng đường dùng cho `/detect` và RTSP. |
 | [`domain/events.py`](../../DetectionSittingService/app/domain/events.py) | Khuôn event chung, giữ tên trường khi thêm detector khác. |
 | [`infrastructure/redis_publisher.py`](../../DetectionSittingService/app/infrastructure/redis_publisher.py) | `XADD analytics:events` với field `payload` JSON, chỉ URL ảnh. |
 | [`domain/tracker.py`](../../DetectionSittingService/app/domain/tracker.py) | Gán mỗi người một số giữ nguyên qua các khung hình; bỏ thì không phân biệt được ai đã ngồi bao lâu. |
-| [`domain/episode.py`](../../DetectionSittingService/app/domain/episode.py) | Gộp các khung hình thành lượt ngồi và quyết định lúc nào báo; bỏ thì một người ngồi sinh hàng loạt cảnh báo. |
+| [`domain/episode.py`](../../DetectionSittingService/app/domain/episode.py) | Gộp các khung hình thành lượt vi phạm và quyết định lúc nào báo; bỏ thì một người ngồi sinh hàng loạt cảnh báo. |
 | [`streaming/latest_frame.py`](../../DetectionSittingService/app/streaming/latest_frame.py) | Một luồng riêng đọc camera liên tục, chỉ đưa AI khung mới nhất; bỏ thì AI chậm sẽ xem hình ngày càng cũ. |
 | [`streaming/status_reporter.py`](../../DetectionSittingService/app/streaming/status_reporter.py) | Gửi FPS cho camera-service ở luồng riêng, để mạng chậm không làm chậm AI. |
-| [`streaming/`](../../DetectionSittingService/app/streaming) (còn lại) | Reader/reconnect RTSP, buffer, manager, preview và FPS/p50/p95. |
+| [`streaming/manager.py`](../../DetectionSittingService/app/streaming/manager.py) | Bật, dừng worker; mỗi 10 giây nhận vùng vừa đổi mà không ngắt hình, và bật lại camera cần chạy mà đang không chạy (service vừa khởi động lại, worker bị lỗi). |
+| [`workers/retention.py`](../../DetectionSittingService/app/workers/retention.py) | Mỗi giờ tìm ảnh, clip quá 30 ngày. Mặc định chỉ đếm; xóa hẳn khi `EVIDENCE_CLEANUP=delete`. Cảnh báo trong cơ sở dữ liệu vẫn còn, chỉ mất hình. |
+| [`infrastructure/running_cameras.py`](../../DetectionSittingService/app/infrastructure/running_cameras.py) | Ghi ra ổ đĩa camera nào đang được bật. Bấm Dừng thì xóa khỏi danh sách; tắt service thì không. |
+| [`infrastructure/stream_probe.py`](../../DetectionSittingService/app/infrastructure/stream_probe.py) | Hỏi lý do không vào được camera trước khi mở hình. Sai mật khẩu thì chờ 1, 5 rồi 15 phút mới thử lại, để camera không tự khóa. |
+| [`streaming/`](../../DetectionSittingService/app/streaming) (còn lại) | Reader/reconnect RTSP, buffer, preview và FPS/p50/p95. |
 | [`infrastructure/clip_encoder.py`](../../DetectionSittingService/app/infrastructure/clip_encoder.py) | Gọi FFmpeg ghi clip H.264; codec `mp4v` cũ không mở được trong Chrome. |
 | [`infrastructure/`](../../DetectionSittingService/app/infrastructure) | Client CameraService, Redis publisher và kho evidence. |
 | [`application/`](../../DetectionSittingService/app/application) | Pipeline detection và lọc scenario runtime. |
 | [`workers/clip_worker.py`](../../DetectionSittingService/app/workers/clip_worker.py) | Đọc yêu cầu clip Redis, cắt MP4 từ buffer và phát `lv.clip.done`. Vị trí đã đọc lưu ở `detection-sitting:clip:last_id`, nên khởi động lại không mất việc và không trả lời hai lần. |
 | [`core/auth.py`](../../DetectionSittingService/app/core/auth.py) | Kiểm JWT + quyền Identity cho người dùng, internal key cho worker. |
-| [`Dockerfile`](../../DetectionSittingService/Dockerfile), [`requirements.txt`](../../DetectionSittingService/requirements.txt) | Đóng Python, PyTorch CPU, OpenCV và model `yolo11n-pose.pt` trong image cổng 8001. |
+| [`Dockerfile`](../../DetectionSittingService/Dockerfile), [`requirements.txt`](../../DetectionSittingService/requirements.txt) | Đóng Python, PyTorch CPU, OpenCV và model `yolo11s-pose.pt` trong image cổng 8001. |
+| [`convert_model.py`](../../DetectionSittingService/convert_model.py) | Chạy lúc build: đổi model sang OpenVINO cho nhẹ CPU, rồi so với bản gốc trên một ảnh mẫu; lệch thì dừng build. |
 | [`tests/verify_phase2b.py`](../../DetectionSittingService/tests/verify_phase2b.py), [`tests/verify_phase2b_rtsp.py`](../../DetectionSittingService/tests/verify_phase2b_rtsp.py), [`tests/redis_fixture.py`](../../DetectionSittingService/tests/redis_fixture.py) | Kiểm ảnh một lần và RTSP end-to-end; xóa đúng event/clip fixture sau test để Phase 2C không đọc cảnh báo giả. |
 
 `bbox` có dạng `[x, y, rộng, cao]`. `skeleton` có 17 cặp `[x,y]` theo COCO, khớp không thấy ghi `[0,0]`. `torsoAngleDeg` là góc thân với phương ngang; `hipKneeAngleDeg` là góc tại hông giữa vai và gối. Các số `88%`, `64.4°`, `65.9°` trong ROADMAP là ví dụ giao diện, không nên gán cứng vào code. `MODEL_IMGSZ=416` trong Compose cân bằng tốc độ CPU và độ chi tiết ảnh của bản thử; phải đo lại khi đổi model, camera hoặc GPU.
@@ -80,7 +96,7 @@ alert-service (2C) → vision:clip:jobs lv.clip.requested → clip worker
 | Lượt ngồi (episode) | Quãng thời gian một người ngồi liên tục trong một vùng; mỗi lượt một cảnh báo. |
 | Tracking | Nối hộp của cùng một người giữa các khung hình, dựa trên vị trí đoán trước từ tốc độ đi. |
 | Buffer clip | Giữ frame JPEG gần đây trong RAM; không giữ vô hạn. |
-| Preview chú thích | Pose/vùng chỉ có khi kịch bản `PERSON_SITTING` đang bật và camera đang chạy; nếu không có người được nhận ra thì chỉ thấy đường vùng. |
+| Preview chú thích | Pose/vùng chỉ có khi có vùng đang bật và camera đang chạy; nếu không có người được nhận ra thì chỉ thấy đường vùng. |
 
 ## 6. Cách tự kiểm tra
 

@@ -21,10 +21,11 @@ class Settings:
     track_new_confidence: float
     sitting_confirm_seconds: float
     sitting_repeat_seconds: float
+    evidence_cleanup: str
 
 
 settings = Settings(
-    model_path=os.getenv("MODEL_PATH", "/models/model.pt"),
+    model_path=os.getenv("MODEL_PATH", "/models/model_openvino_model"),
     model_device=os.getenv("MODEL_DEVICE", "cpu"),
     model_image_size=int(os.getenv("MODEL_IMGSZ", "416")),
     camera_service_url=os.getenv("CAMERA_SERVICE_URL", "http://camera-service:5101").rstrip("/"),
@@ -40,5 +41,6 @@ settings = Settings(
     track_new_confidence=float(os.getenv("TRACK_NEW_CONFIDENCE", "0.5")),
     sitting_confirm_seconds=float(os.getenv("SITTING_CONFIRM_SECONDS", "10")),
     sitting_repeat_seconds=float(os.getenv("SITTING_REPEAT_SECONDS", "600")),
+    evidence_cleanup=os.getenv("EVIDENCE_CLEANUP", "list"),
 )
 

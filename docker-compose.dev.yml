@@ -197,11 +197,14 @@ services:
     restart: unless-stopped
     environment:
       <<: [*internal-key, *python-auth]
-      MODEL_PATH: /models/model.pt
+      # Bản đã chuyển sang OpenVINO lúc build, nhẹ CPU hơn nhiều. Bản gốc: /models/model.pt
+      MODEL_PATH: /models/model_openvino_model
       MODEL_DEVICE: cpu
       MODEL_IMGSZ: "416"
       OPENCV_FFMPEG_CAPTURE_OPTIONS: "rtsp_transport;tcp"
       EVIDENCE_DIR: /data/evidence
+      # list: chỉ đếm ảnh, clip quá 30 ngày. delete: xóa hẳn, không lấy lại được.
+      EVIDENCE_CLEANUP: "${EVIDENCE_CLEANUP:-list}"
       REDIS_URL: redis://redis:6379/0
       CAMERA_SERVICE_URL: http://camera-service:5101
     expose:

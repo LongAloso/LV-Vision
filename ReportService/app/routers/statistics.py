@@ -1,4 +1,4 @@
-"""UTC alert statistics and bounded Excel detail export."""
+"""Alert statistics by Vietnamese day and bounded Excel detail export."""
 
 from datetime import date, datetime, time, timedelta, timezone
 from io import BytesIO
@@ -13,6 +13,9 @@ from app.auth import require_alert_read
 from app.store import get_connection
 
 router = APIRouter(prefix="/api/statistics", tags=["statistics"])
+# Vietnam has no daylight saving time, so a fixed offset matches the zone name PostgreSQL uses.
+VIETNAM = timezone(timedelta(hours=7))
+VIETNAM_ZONE = "Asia/Ho_Chi_Minh"
 
 
 def excel_text(value: str | None) -> str:
@@ -23,13 +26,14 @@ def excel_text(value: str | None) -> str:
     return text_value
 
 
-def period(from_date: date | None, to_date: date | None) -> tuple[datetime, datetime]:
-    end_day = to_date or datetime.now(timezone.utc).date()
+def period(from_date: date | None, to_date: date | None,
+           now: datetime | None = None) -> tuple[datetime, datetime]:
+    end_day = to_date or (now or datetime.now(VIETNAM)).astimezone(VIETNAM).date()
     start_day = from_date or end_day - timedelta(days=29)
     if start_day > end_day or (end_day - start_day).days > 365:
         raise HTTPException(422, "Khoảng ngày phải theo thứ tự và không quá 366 ngày")
-    return (datetime.combine(start_day, time.min, timezone.utc),
-            datetime.combine(end_day + timedelta(days=1), time.min, timezone.utc))
+    return (datetime.combine(start_day, time.min, VIETNAM),
+            datetime.combine(end_day + timedelta(days=1), time.min, VIETNAM))
 
 
 def filters(start: datetime, end: datetime, camera_id: str | None,
@@ -66,7 +70,7 @@ def summary(from_date: date | None = Query(None, alias="from"),
                              f"COUNT(*) FILTER (WHERE status IN ('NEW','ASSIGNED','ACKNOWLEDGED')) AS open, "
                              f"COUNT(*) FILTER (WHERE severity = 'CRITICAL') AS critical "
                              f"FROM alert.alerts WHERE {where}"), params).mappings().one()
-    daily_rows = query_group(db, where, params, "(detected_at AT TIME ZONE 'UTC')::date AS day",
+    daily_rows = query_group(db, where, params, f"(detected_at AT TIME ZONE '{VIETNAM_ZONE}')::date AS day",
                              "day", "day")
     daily_counts = {row["day"]: row["count"] for row in daily_rows}
     daily = [{"day": (start.date() + timedelta(days=offset)).isoformat(),
@@ -79,7 +83,7 @@ def summary(from_date: date | None = Query(None, alias="from"),
     camera_rows = query_group(db, where, params, "camera_id AS id, camera_name AS name",
                               "camera_id, camera_name", "count DESC, id")
     return {"from": start.date().isoformat(), "to": (end - timedelta(days=1)).date().isoformat(),
-            "timezone": "UTC", "total": totals["total"], "open": totals["open"],
+            "timezone": VIETNAM_ZONE, "total": totals["total"], "open": totals["open"],
             "critical": totals["critical"], "falsePositive": totals["false_positive"],
             "daily": daily,
             "bySeverity": severity_rows, "byStatus": status_rows,
@@ -103,10 +107,10 @@ def export_excel(from_date: date | None = Query(None, alias="from"),
                            f"FROM alert.alerts WHERE {where} ORDER BY detected_at DESC, id DESC"), params)
     book = Workbook(write_only=True)
     sheet = book.create_sheet("Cảnh báo")
-    sheet.append(["Mã", "Thời gian UTC", "Camera", "Địa điểm", "Mã hành vi", "Hành vi",
+    sheet.append(["Mã", "Thời gian (giờ Việt Nam)", "Camera", "Địa điểm", "Mã hành vi", "Hành vi",
                   "Mức độ", "Trạng thái", "Vùng", "Độ tin cậy"])
     for row in rows:
-        sheet.append([excel_text(str(row[0])), row[1].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        sheet.append([excel_text(str(row[0])), row[1].astimezone(VIETNAM).strftime("%Y-%m-%d %H:%M:%S"),
                       excel_text(row[2]), excel_text(row[3]), excel_text(row[4]), excel_text(row[5]),
                       excel_text(row[6]), excel_text(row[7]), excel_text(row[8]), row[9]])
     output = BytesIO()

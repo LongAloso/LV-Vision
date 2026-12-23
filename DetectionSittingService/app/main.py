@@ -6,20 +6,26 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.api.routers import detect, streams
 from app.core.auth import view_evidence
+from app.core.config import settings
 from app.inference.detector import SittingDetector
 from app.infrastructure.evidence_store import evidence_file
 from app.infrastructure.redis_publisher import redis_client
 from app.streaming.manager import StreamManager
 from app.workers.clip_worker import ClipWorker
+from app.workers.retention import RetentionWorker, wants_delete
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.detector = SittingDetector()
     app.state.streams = StreamManager(app.state.detector)
+    app.state.streams.keep_running()
     app.state.clip_worker = ClipWorker(app.state.streams)
     app.state.clip_worker.start()
+    app.state.retention = RetentionWorker(settings.evidence_dir, delete=wants_delete(settings.evidence_cleanup))
+    app.state.retention.start()
     yield
+    app.state.retention.stop()
     app.state.clip_worker.stop()
     app.state.streams.stop_all()
     redis_client.close()
@@ -47,7 +53,7 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
 @app.get("/health")
 def health() -> dict:
     redis_client.ping()
-    return {"status": "OK", "service": "detection-sitting", "model": "yolo11n-pose"}
+    return {"status": "OK", "service": "detection-sitting", "model": "yolo11s-pose"}
 
 
 @app.get("/evidence/{relative_path:path}", dependencies=[Depends(view_evidence)])

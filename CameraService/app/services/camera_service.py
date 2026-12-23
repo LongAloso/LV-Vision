@@ -85,6 +85,7 @@ def runtime(db: Session, camera_id: str) -> dict:
             "id": scenario.id, "behaviorCode": scenario.behavior_code,
             "behaviorVersion": scenario.behavior_version, "zoneId": scenario.zone_id,
             "zonePolygon": scenario.zone_polygon, "zoneMode": scenario.zone_mode,
+            "dwellSeconds": scenario.dwell_seconds,
             "detectorUrl": scenario.detector_url,
         } for scenario in active],
     }

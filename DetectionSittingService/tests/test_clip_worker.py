@@ -14,7 +14,7 @@ if not MISSING:
     import numpy as np
 
     from app.infrastructure.clip_encoder import encode_clip
-    from app.infrastructure.evidence_store import evidence_file
+    from app.infrastructure.evidence_store import ROOT, evidence_file
     from app.streaming.buffer import FrameBuffer
     from app.workers.clip_worker import ClipWorker
 
@@ -203,6 +203,19 @@ class ClipWorkerTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 encode_clip([b"not a jpeg"] * 3, 5, Path(folder) / "clip.mp4")
             self.assertEqual([], list(Path(folder).iterdir()))
+
+
+@unittest.skipIf(MISSING, SKIP_REASON)
+class EvidenceFileTests(unittest.TestCase):
+    def test_only_evidence_can_be_downloaded(self):
+        for name in ("2026-01-01/photo.jpg", ".state/running-cameras.json"):
+            (ROOT / name).parent.mkdir(parents=True, exist_ok=True)
+            (ROOT / name).write_text("x", encoding="utf-8")
+            self.addCleanup((ROOT / name).unlink)
+        self.assertTrue(evidence_file("2026-01-01/photo.jpg").is_file())
+        for hidden in (".state/running-cameras.json", "2026-01-01/../.state/running-cameras.json", "../outside"):
+            with self.assertRaises(FileNotFoundError, msg=hidden):
+                evidence_file(hidden)
 
 
 if __name__ == "__main__":

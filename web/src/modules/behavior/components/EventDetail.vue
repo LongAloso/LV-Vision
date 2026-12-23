@@ -4,7 +4,8 @@ import { errorText, evidenceUrl, http } from '../../../core/api/http';
 import type { Alert } from '../../../core/api/types';
 import { can } from '../../../core/auth/session';
 import { confirmDanger, toast } from '../../../core/feedback';
-import { alertStatusLabel, dwellText, formatDateTime, severityLabel } from '../../../core/labels';
+import { behaviorText } from '../../../core/behaviors';
+import { alertStatusLabel, formatDateTime, formatDuration, severityLabel } from '../../../core/labels';
 import StateBlock from '../../../ui/StateBlock.vue';
 import StatusPill from '../../../ui/StatusPill.vue';
 import { isOpen, metricRow } from '../domain/alerts';
@@ -17,7 +18,7 @@ const media = reactive({ snapshot: '', clip: '', snapshotError: '', clipError: '
 const view = ref<'clip' | 'snapshot'>('snapshot');
 const assignee = ref(''); const reason = ref('');
 const note = reactive({ description: '', person: '', result: '' });
-const quickReasons = ['Đã nhắc nhở', 'Đã di chuyển người', 'Được phép ngồi ở đây'];
+const quickReasons = computed(() => ['Đã nhắc nhở', 'Đã di chuyển người', behaviorText(alert.value?.behaviorCode || '').allowed]);
 const manage = computed(() => can('Alert.Manage'));
 const repeat = computed(() => Number(alert.value?.metrics?.repeat || 0));
 const technical = computed(() => !alert.value ? [] : [
@@ -115,7 +116,7 @@ onUnmounted(clearMedia);
       </div>
 
       <dl class="facts">
-        <div v-if="dwellText(alert.metrics)"><dt>Đã ngồi khi báo</dt><dd>{{ dwellText(alert.metrics) }}</dd></div>
+        <div v-if="typeof alert.metrics.dwellSec === 'number'"><dt>Đã {{ behaviorText(alert.behaviorCode).doing }} khi báo</dt><dd>{{ formatDuration(alert.metrics.dwellSec) }}</dd></div>
         <div v-if="'repeat' in alert.metrics"><dt>Lần báo</dt><dd>{{ repeat ? `Nhắc lại lần ${repeat}` : 'Lần đầu' }}</dd></div>
         <div><dt>Độ chắc chắn</dt><dd>{{ Math.round(alert.confidence * 100) }}%</dd></div>
         <div><dt>Người phụ trách</dt><dd>{{ alert.assignee || 'Chưa giao' }}</dd></div>

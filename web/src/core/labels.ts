@@ -1,3 +1,5 @@
+import { behaviorText } from './behaviors.ts';
+
 export type Tone = 'ok' | 'warning' | 'critical' | 'info' | 'muted';
 interface Label { text: string; tone: Tone }
 
@@ -58,6 +60,7 @@ export function formatBytes(bytes: number): string {
 }
 
 /** How long the person has been sitting, when the detector sent it. */
-export function dwellText(metrics: Record<string, unknown>): string {
-  return typeof metrics?.dwellSec === 'number' ? formatDuration(metrics.dwellSec) : '';
+export function dwellText(alert: { behaviorCode: string; metrics: Record<string, unknown> }): string {
+  const seconds = alert.metrics?.dwellSec;
+  return typeof seconds === 'number' ? `đã ${behaviorText(alert.behaviorCode).doing} ${formatDuration(seconds)}` : '';
 }

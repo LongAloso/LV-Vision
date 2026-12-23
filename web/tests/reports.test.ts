@@ -3,8 +3,13 @@ import { test } from 'node:test';
 import { fromJson, fromRows, toRows } from '../src/modules/behavior/domain/parameters.ts';
 import { lastDays, periodProblem, scaleTop, toBuckets } from '../src/modules/reports/domain/report.ts';
 
-test('periods use whole UTC days and refuse what the server refuses', () => {
+test('a new report day starts at midnight in Vietnam', () => {
+  assert.deepEqual(lastDays(1, new Date('2026-12-22T16:59:59Z')), { from: '2026-12-22', to: '2026-12-22' });
+  assert.deepEqual(lastDays(1, new Date('2026-12-22T17:00:00Z')), { from: '2026-12-23', to: '2026-12-23' });
   assert.deepEqual(lastDays(30, new Date('2026-12-23T12:00:00Z')), { from: '2026-11-24', to: '2026-12-23' });
+});
+
+test('periods refuse what the server refuses', () => {
   assert.equal(periodProblem('2026-01-01', '2026-12-31'), '');
   assert.notEqual(periodProblem('2026-01-01', '2027-01-02'), '');
   assert.notEqual(periodProblem('2026-02-01', '2026-01-01'), '');

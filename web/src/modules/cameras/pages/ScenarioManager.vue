@@ -4,8 +4,9 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { errorText, evidenceUrl, http } from '../../../core/api/http';
 import type { Behavior, DetectorCapability, Page, Scenario } from '../../../core/api/types';
 import { can, canOpen } from '../../../core/auth/session';
+import { behaviorText } from '../../../core/behaviors';
 import { confirmDanger, toast, toastError } from '../../../core/feedback';
-import { cameras, cameraState, cameraStatus, fleetError, fleetLoaded, isRunning, loadFleet, scenarios, startCamera, stopCamera } from '../../../core/stores/fleet';
+import { cameraProblem, cameras, cameraState, cameraStatus, fleetError, fleetLoaded, isRunning, loadFleet, scenarios, startCamera } from '../../../core/stores/fleet';
 import StateBlock from '../../../ui/StateBlock.vue';
 import StatusPill from '../../../ui/StatusPill.vue';
 import ZoneCanvas from '../components/ZoneCanvas.vue';
@@ -38,11 +39,11 @@ const still = ref(''); const capturing = ref(false); const pictureNote = ref('')
 const picture = computed(() => editor.value ? still.value : live[cameraId.value]);
 function setStill(url: string) { if (still.value) URL.revokeObjectURL(still.value); still.value = url; }
 
-const draft = reactive({ zoneId: '', points: [] as Point[] });
+const draft = reactive({ zoneId: '', seconds: 0, points: [] as Point[] });
 let original = '';
 const dirty = computed(() => !!editor.value && JSON.stringify(draft) !== original);
 const otherZones = computed(() => zones.value.filter(item => item.id !== editor.value?.scenario?.id));
-/** Someone sitting where two active zones meet raises one alert per zone. */
+/** Someone breaking the rule where two active zones meet raises one alert per zone. */
 const clashes = computed(() => !editor.value ? [] : otherZones.value
   .filter(item => item.enabled && item.behaviorCode === editor.value!.behavior.code)
   .map(item => ({ ...drawn(item), share: overlapShare(draft.points, item.zonePolygon as Point[]) }))
@@ -50,6 +51,7 @@ const clashes = computed(() => !editor.value ? [] : otherZones.value
 const problem = computed(() => {
   if (!draft.zoneId.trim()) return 'Hãy đặt tên vùng.';
   if (otherZones.value.some(item => item.behaviorCode === editor.value?.behavior.code && item.zoneId === draft.zoneId.trim())) return 'Tên này đã dùng cho một vùng khác.';
+  if (!Number.isInteger(draft.seconds) || draft.seconds < 1 || draft.seconds > 600) return 'Số giây phải là số nguyên từ 1 đến 600.';
   if (!still.value) return 'Cần có hình camera trước khi vẽ.';
   if (draft.points.length < 3) return `Cần thêm ${3 - draft.points.length} điểm nữa.`;
   if (polygonArea(draft.points) < 1) return 'Các điểm đang nằm trên một đường thẳng.';
@@ -67,14 +69,14 @@ async function loadCatalog() {
     behaviors.value = behaviorResult.data.items; detectors.value = detectorResult.data.items; catalog.value = 'ready';
   } catch (cause) { catalogError.value = errorText(cause); catalog.value = 'error'; }
 }
-/** The worker reads its zones only when it starts. */
+/** Starting a camera that already runs makes it take over the new zones without losing its picture. */
 async function applyToWorker() {
-  if (isRunning(cameraId.value)) { await stopCamera(cameraId.value); await startCamera(cameraId.value); }
+  if (isRunning(cameraId.value)) await startCamera(cameraId.value);
   else await loadFleet();
 }
 const bodyOf = ({ id: _id, ...item }: Scenario, enabled = item.enabled) => ({
   cameraId: item.cameraId, behaviorCode: item.behaviorCode, behaviorVersion: item.behaviorVersion, zoneId: item.zoneId,
-  zonePolygon: item.zonePolygon, zoneMode: item.zoneMode, detectorUrl: item.detectorUrl, enabled });
+  zonePolygon: item.zonePolygon, zoneMode: item.zoneMode, dwellSeconds: item.dwellSeconds, detectorUrl: item.detectorUrl, enabled });
 
 async function setEnabled(behavior: Behavior, items: Scenario[], enabled: boolean) {
   busy.value = true;
@@ -122,6 +124,7 @@ function freeName(code: string) {
 function openEditor(behavior: Behavior, scenario: Scenario | null = null) {
   editor.value = { behavior, scenario }; pictureNote.value = '';
   draft.zoneId = scenario?.zoneId || freeName(behavior.code);
+  draft.seconds = scenario?.dwellSeconds ?? behaviorText(behavior.code).seconds;
   draft.points = (scenario?.zonePolygon || []).map(([x, y]) => [x, y] as Point);
   original = JSON.stringify(draft);
   if (isRunning(cameraId.value)) capture();
@@ -137,7 +140,7 @@ async function save() {
   busy.value = true;
   try {
     const body = { cameraId: cameraId.value, behaviorCode: behavior.code, behaviorVersion: scenario?.behaviorVersion || behavior.version,
-      zoneId: draft.zoneId.trim(), zonePolygon: draft.points, zoneMode: 'ANY', detectorUrl: detectorFor(behavior.code)!.detectorUrl,
+      zoneId: draft.zoneId.trim(), zonePolygon: draft.points, zoneMode: 'ANY', dwellSeconds: draft.seconds, detectorUrl: detectorFor(behavior.code)!.detectorUrl,
       enabled: scenario?.enabled ?? true };
     if (scenario) await http.put(`/cameraservice/scenarios/${scenario.id}`, body); else await http.post('/cameraservice/scenarios', body);
     closeEditor();
@@ -183,7 +186,7 @@ onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); clos
       <div v-else class="no-picture finder">
         <template v-if="state === 'stopped'"><strong>Camera đang dừng</strong><p>Bật camera để lấy hình.</p>
           <button v-if="manage" type="button" class="btn primary" :disabled="busyIds.length > 0" @click="editor ? startAndCapture() : start(camera)"><i class="pi pi-play" />Bật camera</button></template>
-        <template v-else-if="state === 'unreachable' || pictureNote"><strong>Chưa có hình từ camera</strong><p>{{ pictureNote || 'Không kết nối được camera. Kiểm tra lại địa chỉ và mật khẩu.' }}</p>
+        <template v-else-if="state === 'unreachable' || pictureNote"><strong>Chưa có hình từ camera</strong><p>{{ pictureNote || cameraProblem(cameraId).advice }}</p>
           <button v-if="editor && state === 'live'" type="button" class="btn" @click="capture">Lấy hình lại</button>
           <RouterLink v-else-if="manage" class="btn" :to="{ path: '/camera-management', query: { edit: cameraId } }">Kiểm tra kết nối</RouterLink></template>
         <template v-else><i class="pi pi-spinner pi-spin" aria-hidden="true" /><strong>Đang lấy hình từ camera…</strong></template>
@@ -201,8 +204,10 @@ onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); clos
       <div class="card-body stack">
         <p>Theo dõi: <strong>{{ editor.behavior.nameVi }}</strong></p>
         <label class="field">Tên vùng<input v-model="draft.zoneId" class="input" maxlength="80" placeholder="Ví dụ: Lối đi cửa chính" required /></label>
+        <label class="field">Báo sau bao nhiêu giây<input v-model.number="draft.seconds" class="input" type="number" min="1" max="600" step="1" required /><span class="hint">Người phải {{ behaviorText(editor.behavior.code).doing }} đủ số giây này thì mới báo. Số nhỏ báo nhanh hơn nhưng dễ báo cả người chỉ đi ngang.</span></label>
+        <p v-if="behaviorText(editor.behavior.code).drawing" class="muted small">{{ behaviorText(editor.behavior.code).drawing }}</p>
         <div v-if="draft.points.length < 3" class="guide"><strong>Cách vẽ</strong><ol><li>Bấm lên hình để đặt từng góc của vùng.</li><li>Kéo chấm trắng để chỉnh góc.</li><li>Kéo chấm nhỏ giữa cạnh để thêm góc mới.</li></ol></div>
-        <div v-if="clashes.length" class="notice critical" role="alert"><i class="pi pi-clone" /><div><strong>Trùng với {{ clashes.map(item => `${item.name} (${Math.max(1, Math.round(item.share * 100))}%)`).join(', ') }}.</strong> Một người ngồi ở phần sọc đỏ sẽ sinh {{ clashes.length + 1 }} cảnh báo cho cùng một lần. Hãy kéo các vùng tách ra.</div></div>
+        <div v-if="clashes.length" class="notice critical" role="alert"><i class="pi pi-clone" /><div><strong>Trùng với {{ clashes.map(item => `${item.name} (${Math.max(1, Math.round(item.share * 100))}%)`).join(', ') }}.</strong> Một người vi phạm ở phần sọc đỏ sẽ sinh {{ clashes.length + 1 }} cảnh báo cho cùng một lần. Hãy kéo các vùng tách ra.</div></div>
         <div v-if="edgesCross(draft.points)" class="notice warning" role="alert"><i class="pi pi-exclamation-triangle" /><div>Các cạnh đang cắt nhau nên có chỗ sẽ không được theo dõi. Hãy kéo các góc cho cạnh không chéo.</div></div>
         <p v-if="uploaded" class="muted small">Bạn đang dùng ảnh có sẵn. Ảnh phải chụp từ chính camera này, cùng góc nhìn và độ phân giải. Ảnh chỉ mở trên máy bạn, không gửi lên máy chủ.</p>
       </div>
@@ -222,11 +227,11 @@ onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); clos
         <p v-else-if="!behavior.isActive" class="line muted">Đang tắt trong <RouterLink v-if="canOpen('Behavior.Read')" class="link" to="/behaviors">Danh mục hành vi</RouterLink><template v-else>danh mục hành vi</template>.</p>
         <ul>
           <li v-for="item in zonesOf(behavior.code)" :key="item.id" @mouseenter="highlighted = item.id" @mouseleave="highlighted = ''">
-            <label class="switch"><input type="checkbox" :checked="item.enabled" :disabled="!manage || busy || (!item.enabled && !detectorFor(behavior.code))" @change="setEnabled(behavior, [item], !item.enabled)" /><span>{{ item.zoneId }}<small class="muted">{{ item.enabled ? 'Đang theo dõi' : 'Đang tắt' }}</small></span></label>
+            <label class="switch"><input type="checkbox" :checked="item.enabled" :disabled="!manage || busy || (!item.enabled && !detectorFor(behavior.code))" @change="setEnabled(behavior, [item], !item.enabled)" /><span>{{ item.zoneId }}<small class="muted">{{ item.enabled ? 'Đang theo dõi' : 'Đang tắt' }}, báo sau {{ item.dwellSeconds ?? behaviorText(behavior.code).seconds }} giây</small></span></label>
             <span v-if="manage" class="zone-actions"><button v-if="detectorFor(behavior.code)" type="button" class="icon-btn" :aria-label="`Sửa ${item.zoneId}`" title="Sửa vùng" @click="openEditor(behavior, item)"><i class="pi pi-pencil" /></button><button type="button" class="icon-btn" :aria-label="`Xóa ${item.zoneId}`" title="Xóa vùng" :disabled="busy" @click="remove(item)"><i class="pi pi-trash" /></button></span>
           </li>
         </ul>
-        <div v-if="manage && detectorFor(behavior.code) && behavior.isActive" class="line"><p v-if="!zonesOf(behavior.code).length" class="muted">Chưa có vùng nào, nên camera này chưa phát hiện được gì.</p><button type="button" class="btn block" :class="{ primary: !zonesOf(behavior.code).length }" @click="openEditor(behavior)"><i class="pi pi-plus" />Thêm vùng</button></div>
+        <div v-if="manage && detectorFor(behavior.code) && behavior.isActive" class="line"><p v-if="!zonesOf(behavior.code).length" class="muted">Camera này chưa có vùng nào cho hành vi này.</p><button type="button" class="btn block" :class="{ primary: !zonesOf(behavior.code).length }" @click="openEditor(behavior)"><i class="pi pi-plus" />Thêm vùng</button></div>
       </section>
     </aside>
   </div>

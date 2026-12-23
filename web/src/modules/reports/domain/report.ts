@@ -1,10 +1,10 @@
 export interface Bucket { from: string; to: string; count: number }
 
-const utcDay = (date: Date) => date.toISOString().slice(0, 10);
+const vietnamDay = (time: number) => new Date(time + 7 * 3600000).toISOString().slice(0, 10);
 
-/** The report service counts whole UTC days, so presets are built from UTC days too. */
+/** The report service counts Vietnamese days, whatever time zone this browser is in. */
 export function lastDays(count: number, now = new Date()): { from: string; to: string } {
-  return { from: utcDay(new Date(now.getTime() - (count - 1) * 86400000)), to: utcDay(now) };
+  return { from: vietnamDay(now.getTime() - (count - 1) * 86400000), to: vietnamDay(now.getTime()) };
 }
 
 export function periodProblem(from: string, to: string): string {

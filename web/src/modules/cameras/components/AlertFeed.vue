@@ -34,7 +34,7 @@ onUnmounted(() => window.clearInterval(clock));
           <span class="text">
             <span class="top"><strong>{{ item.behaviorName }}</strong><time class="num" :datetime="item.detectedAt">{{ timeAgo(item.detectedAt, now) }}</time></span>
             <span class="where">{{ item.cameraName }}, {{ item.zoneId }}</span>
-            <span class="where">{{ severityLabel(item.severity).text }}<template v-if="dwellText(item.metrics)">, đã ngồi {{ dwellText(item.metrics) }}</template><template v-if="item.status !== 'NEW'">, {{ alertStatusLabel(item.status).text.toLowerCase() }}</template></span>
+            <span class="where">{{ severityLabel(item.severity).text }}<template v-if="dwellText(item)">, {{ dwellText(item) }}</template><template v-if="item.status !== 'NEW'">, {{ alertStatusLabel(item.status).text.toLowerCase() }}</template></span>
           </span>
         </RouterLink>
       </li>

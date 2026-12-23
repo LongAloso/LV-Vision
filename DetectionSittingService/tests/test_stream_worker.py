@@ -10,12 +10,13 @@ if not MISSING:
 
     from app.application import detection_pipeline
     from app.inference.detector import PoseDetection
+    from app.streaming import reader
     from app.streaming.latest_frame import Frame
     from app.streaming.reader import StreamWorker
 
 
 ZONE = [[0, 0], [160, 0], [160, 90], [0, 90]]
-SCENARIOS = [{"id": "s1", "behaviorVersion": "v2", "zoneId": "z1", "zonePolygon": ZONE}]
+SCENARIOS = [{"id": "s1", "behaviorCode": "PERSON_SITTING", "behaviorVersion": "v2", "zoneId": "z1", "zonePolygon": ZONE}]
 
 
 class QueueingCamera:
@@ -72,7 +73,8 @@ class LiveReadingTests(unittest.TestCase):
     def run_worker(self, camera, detector, seconds, client=None):
         worker = StreamWorker("cam", {"rtspUrl": "x"}, detector, client or CameraClient())
         threading.Timer(seconds, worker.stop_event.set).start()
-        worker._consume(camera, 0.2, SCENARIOS)
+        worker.scenarios = SCENARIOS
+        worker._consume(camera, 0.2)
         return worker
 
     def test_slow_ai_still_sees_live_frames(self):
@@ -101,16 +103,123 @@ class LiveReadingTests(unittest.TestCase):
         self.assertFalse(worker.connected)
         self.assertEqual(10, worker.counters()["framesReceived"])
 
+    def test_zones_change_without_touching_the_connection(self):
+        runtime = {"rtspUrl": "x", "targetFps": 5}
+        camera, detector = QueueingCamera(25), Detector()
+        worker = StreamWorker("cam", runtime, detector, CameraClient())
+        steps = []
+
+        def change():
+            steps.append((len(detector.frames), worker.latest_preview()))
+            self.assertTrue(worker.apply({**runtime, "scenarios": SCENARIOS}))
+            time.sleep(1.5)
+            steps.append((len(detector.frames), worker.preview_jpeg))
+            self.assertTrue(worker.apply({**runtime, "scenarios": []}))
+            time.sleep(1)
+            steps.append((len(detector.frames), worker.preview_jpeg))
+            worker.stop_event.set()
+
+        threading.Timer(1, change).start()
+        worker._consume(camera, 0.2)
+        self.assertEqual(0, steps[0][0])
+        self.assertGreaterEqual(steps[1][0], 4)
+        self.assertIsNotNone(steps[1][1])
+        self.assertLessEqual(steps[2][0], steps[1][0] + 1)
+        self.assertIsNone(steps[2][1])  # an old picture must not stay on screen as if it were live
+        self.assertEqual(1, worker.connections)
+
+    def test_only_connection_changes_need_a_new_worker(self):
+        runtime = {"rtspUrl": "x", "targetFps": 5, "scenarios": []}
+        worker = StreamWorker("cam", runtime, Detector(), CameraClient())
+        self.assertFalse(worker.apply({**runtime, "rtspUrl": "y"}))
+        self.assertFalse(worker.apply({**runtime, "targetFps": 10}))
+        self.assertTrue(worker.apply({**runtime, "cameraName": "Renamed"}))
+
     def test_slow_camera_service_does_not_delay_analysis(self):
         client, detector = CameraClient(seconds=1), Detector()
         worker = StreamWorker("cam", {"rtspUrl": "x"}, detector, client)
         worker.status.start()
         threading.Timer(7.2, worker.stop_event.set).start()
-        worker._consume(QueueingCamera(25), 0.2, SCENARIOS)
+        worker.scenarios = SCENARIOS
+        worker._consume(QueueingCamera(25), 0.2)
         worker.status.close()
         times = [seen_at for seen_at, _ in detector.frames]
         self.assertLess(max(b - a for a, b in zip(times, times[1:])), 0.6)
         self.assertEqual([True, False], [status["isActive"] for status in client.sent])
+
+
+@unittest.skipIf(MISSING, SKIP_REASON)
+class CameraProblemTests(unittest.TestCase):
+    """Plays reconnect attempts without waiting; `waits` holds the pauses in between."""
+
+    def play(self, probes, openings=(), rounds=6):
+        worker = StreamWorker("cam", {"rtspUrl": "rtsp://user:fixture@camera/live"}, Detector(), CameraClient())
+        self.log, self.waits, self.seen = [], [], []
+        probes, openings = iter(probes), iter(openings)
+
+        def probe(_url):
+            self.log.append("probe")
+            return next(probes)
+
+        def capture(*_):
+            self.log.append("open")
+            return mock.Mock(isOpened=mock.Mock(return_value=next(openings, False)))
+
+        def wait(seconds):
+            self.waits.append(seconds)
+            self.seen.append(worker.counters()["problem"])
+            if len(self.waits) >= rounds:
+                worker.stop_event.set()
+            return worker.stop_event.is_set()
+
+        def consume(*_):
+            self.log.append("video")
+
+        with mock.patch.object(reader, "camera_problem", probe), \
+                mock.patch.object(reader.cv2, "VideoCapture", capture), \
+                mock.patch.object(worker, "_consume", consume), \
+                mock.patch.object(worker, "_pause", wait):
+            worker.run()
+        return worker
+
+    def test_wrong_password_is_tried_rarely_so_the_camera_does_not_lock_itself(self):
+        self.play(["wrong_credentials"] * 6)
+        self.assertEqual([60, 300, 900, 900, 900, 900], self.waits)
+        self.assertEqual(["probe"] * 6, self.log)  # one login per try, never a second to open it
+        self.assertEqual({"wrong_credentials"}, set(self.seen))
+
+    def test_unplugged_camera_is_tried_often(self):
+        self.play(["unreachable"] * 6)
+        self.assertEqual([2, 5, 10, 15, 15, 15], self.waits)
+
+    def test_new_reason_starts_its_own_schedule(self):
+        self.play(["unreachable", "unreachable", "wrong_credentials", "wrong_credentials", "unreachable", "unreachable"])
+        self.assertEqual([2, 5, 60, 300, 2, 5], self.waits)
+
+    def test_problem_clears_when_the_camera_is_back(self):
+        self.play(["unreachable", None, None], openings=[True, True], rounds=3)
+        self.assertEqual(["probe", "probe", "open", "video", "probe", "open", "video"], self.log)
+        self.assertEqual(["unreachable", None, None], self.seen)
+
+    def test_camera_that_answers_but_cannot_be_opened_is_still_a_problem(self):
+        self.play([None] * 6)
+        self.assertEqual([2, 5, 10, 15, 15, 15], self.waits)
+        self.assertEqual({"unknown"}, set(self.seen))
+
+    def test_next_try_is_told_and_stop_does_not_wait_for_it(self):
+        worker = StreamWorker("cam", {"rtspUrl": "rtsp://camera/live"}, Detector(), CameraClient())
+        with mock.patch.object(reader, "camera_problem", return_value="wrong_credentials"), \
+                mock.patch.object(reader.cv2, "VideoCapture",
+                                  return_value=mock.Mock(isOpened=mock.Mock(return_value=False))):
+            worker.start()
+            deadline = time.monotonic() + 3
+            while worker.counters()["problem"] is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            time.sleep(0.05)
+            self.assertTrue(55 <= worker.counters()["retryInSec"] <= 60, worker.counters())
+            started = time.monotonic()
+            worker.stop()
+            self.assertLess(time.monotonic() - started, 2)
 
 
 @unittest.skipIf(MISSING, SKIP_REASON)
@@ -156,6 +265,23 @@ class SittingEventTests(unittest.TestCase):
         self.play(worker, 15)
         self.play(worker, 30, start=1_800_000_020.0)
         self.assertEqual(1, len(self.events))
+
+    def test_adding_or_moving_a_zone_does_not_repeat_the_alert(self):
+        worker = self.worker(person())
+        image = np.zeros((90, 160, 3), np.uint8)
+        moved = {**SCENARIOS[0], "zonePolygon": [[0, 0], [150, 0], [150, 90], [0, 90]]}
+        added = {**SCENARIOS[0], "id": "s2", "zoneId": "z2"}
+        for index in range(300):
+            zones = SCENARIOS if index < 100 else [moved, added]
+            worker._analyze(Frame(image, 1_800_000_000.0 + index / 5), zones)
+        self.assertEqual(["z1", "z2"], [event.zoneId for event in self.events])
+
+    def test_removed_zone_forgets_its_episodes(self):
+        worker = self.worker(person())
+        self.play(worker, 15)
+        worker._analyze(Frame(np.zeros((90, 160, 3), np.uint8), 1_800_000_016.0),
+                        [{**SCENARIOS[0], "id": "s2"}])
+        self.assertEqual({"s2"}, set(worker.episodes))
 
     def test_redis_outage_delays_the_event_but_does_not_lose_or_crash(self):
         failures = [ConnectionError("redis down")] * 2
