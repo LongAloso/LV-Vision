@@ -1,0 +1,11 @@
+#!/bin/sh
+# Refuse commits that add credentials. Enable once per clone:
+#   git config core.hooksPath .githooks
+for candidate in python python3 py; do
+  # Skip the Windows Store alias, which exists but cannot run code.
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "" >/dev/null 2>&1; then
+    exec "$candidate" scripts/check_secrets.py --staged
+  fi
+done
+echo "pre-commit: Python not found; secret scan skipped" >&2
+exit 0

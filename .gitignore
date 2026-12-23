@@ -1,0 +1,34 @@
+# Local credentials and overrides
+.env
+.env.*
+!.env.example
+
+# Build and editor output
+**/bin/
+**/obj/
+.vs/
+.vscode/
+__pycache__/
+*.pyc
+
+# Docs: publish only the project's own documents. Drafts, slides and
+# reference material stay local.
+/docs/*
+!/docs/ROADMAP.md
+!/docs/API-CONTRACT.md
+!/docs/ARCHITECTURE.md
+!/docs/phase-*.md
+!/docs/learn/
+!/docs/learn.md
+!/docs/architecture/
+/docs/architecture/*
+!/docs/architecture/microservice-restructure-plan.md
+
+# Generated at build or run time
+web/dist/
+web/node_modules/
+**/data/audit-outbox/
+
+# Local service settings with real credentials (template: appsettings.example.json)
+IdentityService/IdentityService.Api/appsettings.Development.json
+**/appsettings.*.local.json

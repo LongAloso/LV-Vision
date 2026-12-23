@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.git/
+.vs/
+.vscode/
+**/bin/
+**/obj/
+**/__pycache__/
+docs/
+# Image builds must not bake in local credentials; Compose passes them as env vars.
+**/appsettings.Development.json
+**/data/audit-outbox/

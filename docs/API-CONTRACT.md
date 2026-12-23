@@ -1,0 +1,196 @@
+# LV-Vision — Hợp đồng API & Sự kiện (API-CONTRACT)
+
+> **Nói đơn giản:** đây là "nội quy khu chợ". Mọi sạp (microservice) dù viết bằng Python hay C# đều phải nói đúng khuôn này thì mới hiểu nhau. Ghi từ Phase 0 để sau này .NET và Python không cãi nhau.
+> **Phiên bản:** 1.0 — 2026-10-10 (Phase 0, dùng cho Phase 2 trước).
+
+---
+
+## 1. Quy tắc chung (áp cho mọi service Python mới)
+
+### 1.1 Chuẩn API
+
+- Base path: `/api/...` cho nghiệp vụ, `GET /health` cho docker hỏi thăm.
+- Luôn trả JSON. Lỗi trả đúng khuôn:
+  ```json
+  { "code": "ten_loi_viet_thuong", "message": "Câu tiếng Việt cho người đọc" }
+  ```
+  Ví dụ: `{ "code": "camera_not_found", "message": "Không tìm thấy camera cam-07" }`.
+- Phân trang mọi danh sách: `GET /api/alerts?page=1&pageSize=10` → trả:
+  ```json
+  { "items": [...], "page": 1, "pageSize": 10, "total": 194 }
+  ```
+  *(giống bảng ảnh 2+3 có "10 / trang", "Trang 1/1")*.
+- Thời gian: chuẩn ISO có múi giờ Việt Nam, ví dụ `2026-09-27T17:45:16+07:00`.
+- ID: chuỗi dễ đọc, có tiền tố: `cam-07`, `alert-000388`, `zone-aisle-01`, `beh-person-sitting-v2`.
+
+### 1.2 Xác thực (Auth)
+
+- Web đăng nhập qua Gateway `:8888/identityservice/api/auth/login` để lấy JWT; Gateway chuyển tới IdentityService C# :5000 trong mạng Docker.
+- Mọi request tới service Python phải kèm header `Authorization: Bearer <jwt>`.
+- Service Python tự kiểm chữ ký JWT bằng **chung 1 `LV_JWT_KEY`** (xem `.env.example`). JWT Identity hiện không chứa danh sách quyền và có quy tắc phiên đăng nhập duy nhất; để quyết định `Camera.Read`/`Camera.Manage`, camera-service còn gọi IdentityService nội bộ `/api/auth/me` bằng chính Bearer token. Chỉ kiểm chữ ký JWT sẽ không đủ để áp quyền hiện hành.
+- Service gọi nhau (nội bộ) kèm thêm `X-Internal-Key: <SPC_INTERNAL_API_KEY>`.
+
+### 1.3 WebSocket (đường dây nóng)
+
+- Mỗi service Python mở WebSocket ở `/ws/<tên>`, ví dụ `alert-service` mở `/ws/alerts`.
+- Gateway chuyển tiếp: web gọi `:8888/ws/alerts` → tới `alert-service:5102/ws/alerts`.
+- `/ws/cameras` nhận tin đầu `{ "type": "auth", "token": "<jwt>" }` rồi mới gửi `CameraSnapshot` và các tin `CameraStatus`; không đặt JWT vào query URL.
+- 3 tin nhắn chuẩn của alert: `NewAlert` (có dòng mới), `AlertUpdate` (đổi trạng thái), `ClipReady` (cắt clip xong, cập nhật ảnh 2 "Đang cắt clip minh chứng..." thành có clip).
+
+---
+
+## 2. Khuôn EVENT chuẩn (mọi detector phải gửi đúng khuôn này)
+
+> File Python tương ứng: `<DetectorName>Service/app/events.py`. Khuôn này GIỮ NGUYÊN cho mọi detector (ngồi, ngã, PPE, xe, ngoại quan...) — chỉ đổi `behaviorCode` và `metrics`.
+
+### 2.1 `lv.behavior.detected` (Redis `analytics:events`)
+
+Detector hét lên khi bắt được hành vi. `alert-service` nghe và ghi 1 dòng vào Sự kiện & cảnh báo (ảnh 2+3).
+
+Triển khai từ 2B dùng Redis Stream `XADD analytics:events payload <JSON>`; consumer 2C đọc field `payload`. Không đưa frame/base64 vào Redis. Tương tự, `vision:clip:jobs` chứa `payload` JSON cho `lv.clip.requested` và `lv.clip.done`.
+
+```json
+{
+  "event": "lv.behavior.detected",
+  "cameraId": "cam-07",
+  "behaviorCode": "PERSON_SITTING",
+  "behaviorVersion": "v2",
+  "confidence": 0.88,
+  "posture": "SITTING",
+  "bbox": [120, 80, 200, 300],
+  "skeleton": [[100, 50], [110, 90]],
+  "zoneId": "zone-aisle-01",
+  "inZone": true,
+  "snapshotUrl": "/evidence/2026-09-27/cam07-174516.jpg",
+  "detectedAt": "2026-09-27T17:45:16+07:00",
+  "metrics": { "torsoAngleDeg": 64.4, "hipKneeAngleDeg": 65.9, "motionPx": 5 }
+}
+```
+
+| Trường | Nói đơn giản |
+|--------|--------------|
+| `behaviorCode` | Mã hành vi (tra bảng Danh mục ảnh 4: `PERSON_SITTING`, `FALL`, `NO_HELMET`...) |
+| `confidence` | Độ chắc chắn 0→1 (0.88 = chắc 88%, hiện ở panel ảnh 2+3 "Độ tin cậy 88%") |
+| `bbox` | Hộp khoanh `[x, y, rộng, cao]` (hộp cam #388 ảnh 3) |
+| `skeleton` | Tọa độ các khớp xương (hình que ảnh 2+3) |
+| `inZone` | Có nằm trong ô xanh lối đi không (true mới báo động) |
+| `snapshotUrl` | Link ảnh minh chứng (KHÔNG gửi ảnh thô qua hàng đợi — chỉ gửi link) |
+| `metrics` | Số đo thêm: góc thân, góc gối, độ chuyển động (hiện ở lưới thông số panel phải) |
+
+### 2.2 `lv.inspection.result` (Redis `analytics:events`)
+
+`inspection-visual` (:8021) gửi khi soi xong 1 sản phẩm (Phase 4, ghi trước để thống nhất):
+
+```json
+{
+  "event": "lv.inspection.result",
+  "cameraId": "cam-line1",
+  "result": "FAIL",
+  "defectType": "SCRATCH",
+  "confidence": 0.91,
+  "bbox": [50, 60, 120, 90],
+  "snapshotUrl": "/evidence/2026-10-01/line1-120501.jpg",
+  "detectedAt": "2026-10-01T12:05:01+07:00"
+}
+```
+*`result` chỉ có 2 giá trị: `PASS` (đạt) hoặc `FAIL` (lỗi). `defectType`: `SCRATCH` (xước), `DENT` (móp), `COLOR` (lệch màu).*
+
+### 2.3 `lv.clip.requested` / `lv.clip.done` (Redis `vision:clip:jobs`)
+
+```json
+// alert-service nhờ cắt clip:
+{ "event": "lv.clip.requested", "alertId": "alert-000388", "cameraId": "cam-07",
+  "from": "2026-09-27T17:45:10+07:00", "to": "2026-09-27T17:45:26+07:00" }
+// worker cắt xong trả (clipUrl=null nếu không có frame ghi hình):
+{ "event": "lv.clip.done", "alertId": "alert-000388", "clipUrl": "/evidence/2026-09-27/cam07-174516.mp4" }
+```
+*(Tương ứng dòng "Đang cắt clip minh chứng..." ở ảnh 2 → khi có `clip.done` thì hiện video.)*
+
+### 2.4 `lv.alert.created` (cho notification-service)
+
+Từ Phase 2C, alert-service ghi `XADD notifications:events payload <JSON>`; notification-service ở 2D sẽ đọc field `payload`.
+
+```json
+{ "event": "lv.alert.created", "alertId": "alert-000388",
+  "severity": "WARNING", "title": "Người đang ngồi — Camera 7" }
+```
+*`severity`: `INFO` (Thông tin) < `WARNING` (Cảnh báo) < `CRITICAL` (Nghiêm trọng) — đúng 3 mức ở ảnh 2+3+4.*
+
+---
+
+## 3. API từng service (Phase 2, chi tiết code ở ROADMAP mục 7)
+
+```
+camera-service :5101
+  GET    /health
+  GET    /api/cameras?page=1&pageSize=10
+  POST   /api/cameras
+  GET    /api/cameras/{id}
+  PUT    /api/cameras/{id}
+  PATCH  /api/cameras/{id}          # sửa từng trường, bỏ rtspUrl để giữ URL cũ
+  DELETE /api/cameras/{id}
+  GET    /api/cameras/{id}/status
+  GET    /api/cameras/{id}/runtime      # nội bộ, X-Internal-Key; trả RTSP + scenario đang bật
+  PUT    /api/cameras/{id}/status       # worker gửi FPS/p50/p95 với X-Internal-Key
+  POST   /api/cameras/{id}/reset-reference
+  GET    /api/scenarios | POST /api/scenarios
+  GET    /api/scenarios/detectors  # hành vi đã có detector và worker hoạt động
+  GET    /api/scenarios/{id} | PUT /api/scenarios/{id} | DELETE /api/scenarios/{id}
+  GET    /api/places   | POST /api/places
+  WS     /ws/cameras
+
+detection-sitting :8001 (mẫu cho mọi detector)
+  GET    /health
+  POST   /detect              # nhận 1 ảnh → trả bbox+pose (test không cần camera)
+  POST   /streams/start       # { "cameraId": "cam-07" }; worker lấy RTSP qua camera-service /runtime
+  POST   /streams/stop        # { "cameraId": "cam-07" }
+  GET    /streams
+
+alert-service :5102
+  GET    /health
+  GET    /api/alerts?status=&cameraId=&behaviorCode=&severity=&from=&to=&q=&page=&pageSize=
+  GET    /api/alerts/{id}
+  PUT    /api/alerts/{id}/assign       # { "assignee": "ten-nguoi" } (nút Giao ảnh 2+3)
+  PUT    /api/alerts/{id}/acknowledge
+  PUT    /api/alerts/{id}/close        # { "reason": "lý do" } (ô Lý do)
+  PUT    /api/alerts/{id}/mark-false
+  GET    /api/behaviors | POST /api/behaviors
+  GET    /api/behaviors/{id} | PUT /api/behaviors/{id} | DELETE /api/behaviors/{id}
+  POST   /api/behaviors/{id}/clone     # Nhân bản (nút ảnh 4)
+  GET    /api/behaviors/{id}/history   # Lịch sử version (nút ảnh 4)
+  POST   /api/alerts/{id}/remediation  # Hành động khắc phục
+  WS     /ws/alerts
+```
+
+Response cảnh báo có `clipStatus` (`PENDING`, `READY`, `UNAVAILABLE`) cùng `clipUrl` nullable. WebSocket nhận tin auth đầu tiên `{ "type": "auth", "token": "<JWT>" }`, rồi server gửi `{ "type": "NewAlert" | "AlertUpdate" | "ClipReady", "alert": { ... } }`. Tạo version mới trong danh mục không tự đổi tham số suy luận của detector; sự kiện mang version cũ vẫn được nhận khi mã hành vi còn ít nhất một version đang bật.
+
+---
+
+## 4. Thêm microservice mới (checklist copy-paste)
+
+1. Copy folder detector mẫu (`detection-sitting` → `detection-<món>`), đổi `behaviorCode` + `model.pt` + port mới.
+2. Giữ nguyên `events.py` (khuôn mục 2.1) — không đổi tên trường.
+3. Thêm 1 block vào `docker-compose.dev.yml` + 1 dòng route `/detect/<món>/` ở `ocelot.json`.
+4. Seed thêm dòng Danh mục qua `POST /api/behaviors` (không sửa code alert-service).
+5. Test: `POST :8001/detect` detector mới → bảng alerts có dòng mới → tắt container detector → các món khác vẫn chạy.
+
+## Phase 2D API bổ sung
+
+Các đường dưới đây đi qua Gateway `:8888`, dùng Bearer JWT trừ `/health` và endpoint nội bộ:
+
+| Service | Endpoint | Tác dụng |
+|---|---|---|
+| detection-sitting | `GET /detect/sitting/streams/{cameraId}/preview` | JPEG khung hình mới nhất của worker; cần quyền đọc camera. |
+| notification-service | `GET /notificationservice/notifications?page=&pageSize=&unreadOnly=` | Hộp thư và `unreadCount` riêng cho tài khoản. |
+| notification-service | `PUT /notificationservice/notifications/{id}/read` | Đánh dấu đã đọc của chính người dùng. |
+| notification-service | `WS /ws/notifications` | Gửi tin đầu `{ "type":"auth", "token":"<JWT>" }`, nhận `NewNotification`. |
+| system-service | `GET /systemservice/system/health` | Sức khỏe service, tài nguyên, camera, worker, hàng đợi và dung lượng. |
+| alert-service | `GET /alertservice/remediations?page=&pageSize=` | Danh sách hành động khắc phục. |
+
+`camera-service` mã hóa `rtsp_url` khi lưu PostgreSQL. Chỉ `/cameraservice/cameras/{id}/runtime` với `X-Internal-Key` trả URL đã giải mã cho worker; API camera công khai không trả credential. `retentionDays=30` trong system health là mục tiêu, còn `cleanupEnabled=false` cho đến khi có tác vụ xóa dữ liệu cũ.
+
+Camera mới không tự tạo scenario. Một camera có thể có nhiều scenario/vùng và có thể chạy worker chỉ để cung cấp preview trước khi chọn hành vi; khi đó worker không suy luận. Trong Phase 2, `GET /api/scenarios/detectors` chỉ công bố `PERSON_SITTING`, với `zoneMode=ANY`; gửi `ALL` trả 422 vì pipeline chưa hỗ trợ. Bật scenario với mã hành vi chưa có detector cũng trả 422; vẫn có thể lưu hoặc tắt một vùng ở trạng thái `enabled=false` khi detector được tháo ra. Khi thêm một detector ở phase sau, cần có cả worker RTSP và pipeline sự kiện thực sự trước khi công bố capability cho UI.
+
+## Phase 3 API báo cáo (đang triển khai)
+
+`GET /reportservice/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD&cameraId=&behaviorCode=&severity=` trả `total`, `open`, `critical`, `falsePositive`, `daily`, `bySeverity`, `byStatus`, `byBehavior`, `byCamera`. Ngày tính theo **UTC**, hai đầu ngày đều bao gồm; mặc định 30 ngày gần nhất, tối đa 366 ngày. `GET /reportservice/statistics/export` nhận cùng bộ lọc và tải `.xlsx` tối đa 10.000 dòng. Cả hai yêu cầu Bearer JWT còn hiệu lực và `Alert.Read` hoặc `Alert.Manage`. Dữ liệu lấy trực tiếp, chỉ đọc, từ `alert.alerts`; FaceID chưa có nguồn sự kiện/model nên không trộn vào cảnh báo hay trả lịch sử giả.
