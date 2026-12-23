@@ -1,56 +1,148 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { http, errorText } from '../../../core/api/http';
-import type { Alert, Behavior, Camera, Health, Page, Place } from '../../../core/api/types';
+import { errorText, http } from '../../../core/api/http';
+import type { Alert, Behavior, Health, Page } from '../../../core/api/types';
+import { canOpen } from '../../../core/auth/session';
+import { alertStatusLabel, alertStatusOptions, dwellText, formatBytes, formatDay, formatTime, severityLabel, severityOptions } from '../../../core/labels';
+import { cameras } from '../../../core/stores/fleet';
+import { loadPlaces, places } from '../../../core/stores/places';
 import { liveAlertTick } from '../../../core/websocket/live';
+import PaginationBar from '../../../ui/PaginationBar.vue';
+import StateBlock from '../../../ui/StateBlock.vue';
+import StatusPill from '../../../ui/StatusPill.vue';
 import EventDetail from '../components/EventDetail.vue';
+import { useThumbnails } from '../composables/useThumbnails';
+import { sameSitting } from '../domain/alerts';
 
+const pageSize = 20;
 const route = useRoute(); const router = useRouter();
 const alerts = ref<Alert[]>([]); const total = ref(0); const page = ref(1);
-const cameras = ref<Camera[]>([]); const places = ref<Place[]>([]); const behaviors = ref<Behavior[]>([]);
-const selected = ref<string | null>(null); const detailTick = ref(0);
-const storage = ref<Health['storage'] | null>(null);
-const loading = ref(false); const error = ref('');
-const filters = reactive({ status: '', cameraId: '', placeId: '', behaviorCode: '', severity: '', from: '', to: '', q: '' });
-function formatBytes(bytes: number) { return `${(bytes / (1024 ** 3)).toFixed(1)} GB`; }
+const state = ref<'loading' | 'ready' | 'error'>('loading'); const error = ref('');
+const behaviors = ref<Behavior[]>([]); const storage = ref<Health['storage'] | null>(null);
+const detailTick = ref(0); const filtersOpen = ref(false);
+const empty = { status: '', cameraId: '', placeId: '', behaviorCode: '', severity: '', from: '', to: '', q: '' };
+const searched = () => typeof route.query.q === 'string' ? route.query.q : '';
+const filters = reactive({ ...empty, q: searched() });
+const { thumbnails, request } = useThumbnails();
+
+const wide = window.matchMedia('(min-width: 1101px)');
+const isWide = ref(wide.matches);
+const onWidth = () => { isWide.value = wide.matches; };
+/** On a wide screen the newest alert opens by itself, so the panel is never blank. */
+const selected = computed(() => typeof route.query.id === 'string' ? route.query.id : isWide.value ? opened.value : null);
+const opened = ref<string | null>(null);
+/** On a phone the open alert takes the whole screen. */
+const showList = computed(() => isWide.value || !route.query.id);
+const extraFilters = computed(() => [filters.cameraId, filters.placeId, filters.behaviorCode, filters.severity, filters.from, filters.to].filter(Boolean).length);
+const anyFilter = computed(() => extraFilters.value > 0 || !!filters.status || !!filters.q);
+const groups = computed(() => {
+  const byDay = new Map<string, Alert[]>();
+  for (const item of alerts.value) byDay.set(formatDay(item.detectedAt), [...byDay.get(formatDay(item.detectedAt)) || [], item]);
+  return [...byDay];
+});
+
+let latest = 0;
 async function load() {
-  loading.value = true; error.value = '';
+  const turn = ++latest;
+  const params = new URLSearchParams({ page: String(page.value), pageSize: String(pageSize) });
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, key === 'from' || key === 'to' ? new Date(value).toISOString() : value.trim());
   try {
-    const params = new URLSearchParams({ page: String(page.value), pageSize: '10' });
-    for (const [key, value] of Object.entries(filters)) if (value) {
-      params.set(key, (key === 'from' || key === 'to') ? new Date(value).toISOString() : value);
-    }
     const { data } = await http.get<Page<Alert>>(`/alertservice/alerts?${params}`);
-    alerts.value = data.items; total.value = data.total;
-  } catch (cause) { error.value = errorText(cause); }
-  finally { loading.value = false; }
+    if (turn !== latest) return;
+    alerts.value = data.items; total.value = data.total; state.value = 'ready'; error.value = '';
+    if (!opened.value || !data.items.some(item => item.id === opened.value)) opened.value = data.items[0]?.id || null;
+    request(data.items);
+  } catch (cause) { if (turn === latest) { error.value = errorText(cause); if (!alerts.value.length) state.value = 'error'; } }
 }
-function applyFilters() { page.value = 1; load(); }
-function select(id: string) { selected.value = id; router.replace({ query: { ...route.query, id } }); }
-function closeDetail() { selected.value = null; router.replace({ query: {} }); }
-watch(() => route.query.id, id => { selected.value = typeof id === 'string' ? id : null; }, { immediate: true });
+function goTo(next: number) { page.value = next; opened.value = null; load(); window.scrollTo({ top: 0 }); }
+function select(id: string) { opened.value = id; router.push({ query: { id } }); }
+function closeDetail() { router.replace({ query: {} }); }
+function clearFilters() { Object.assign(filters, empty); }
+let typing = 0;
+watch(filters, () => { window.clearTimeout(typing); typing = window.setTimeout(() => { page.value = 1; load(); }, 300); });
+/** The search box in the top bar opens this page with ?q=. */
+watch(() => route.query.q, () => { if (searched()) filters.q = searched(); });
 watch(liveAlertTick, () => { load(); detailTick.value++; });
 onMounted(async () => {
-  await load();
-  const [cameraResult, placeResult, behaviorResult, healthResult] = await Promise.allSettled([
-    http.get<Page<Camera>>('/cameraservice/cameras?pageSize=100'),
-    http.get<Page<Place>>('/cameraservice/places?pageSize=100'),
+  wide.addEventListener('change', onWidth);
+  load();
+  const [behaviorResult, healthResult] = await Promise.allSettled([
     http.get<Page<Behavior>>('/alertservice/behaviors?pageSize=100'),
-    http.get<Health>('/systemservice/system/health'),
+    canOpen('Camera.Read') ? http.get<Health>('/systemservice/system/health') : Promise.reject(new Error('no access')),
+    canOpen('Camera.Read') ? loadPlaces() : Promise.resolve(),
   ]);
-  if (cameraResult.status === 'fulfilled') cameras.value = cameraResult.value.data.items;
-  if (placeResult.status === 'fulfilled') places.value = placeResult.value.data.items;
   if (behaviorResult.status === 'fulfilled') behaviors.value = behaviorResult.value.data.items;
   if (healthResult.status === 'fulfilled') storage.value = healthResult.value.data.storage;
 });
+onUnmounted(() => { wide.removeEventListener('change', onWidth); window.clearTimeout(typing); });
 </script>
 
 <template>
-  <section class="page-head"><div><div class="eyebrow">GIÁM SÁT / CẢNH BÁO</div><h1>Sự kiện & cảnh báo</h1><p>Lọc, xem minh chứng và giao việc xử lý.</p></div><span class="count-chip">{{ total }} sự kiện</span></section>
-  <div v-if="storage" class="quota-line"><i class="pi pi-database" /> Lưu trữ minh chứng: mục tiêu {{ storage.retentionDays }} ngày · đang dùng {{ formatBytes(storage.usedBytes) }} · còn trống {{ formatBytes(storage.freeBytes) }} · ước tính 30 ngày: {{ storage.estimated30DayBytes === null ? 'chưa đủ dữ liệu' : formatBytes(storage.estimated30DayBytes) }}<span v-if="!storage.cleanupEnabled"> · dọn tự động chưa bật</span></div>
-  <div v-if="error" class="error-box" role="alert">{{ error }}</div>
-  <div class="surface"><form class="filter-bar" @submit.prevent="applyFilters"><label>Trạng thái<select v-model="filters.status"><option value="">Tất cả</option><option value="NEW">Mới</option><option value="ASSIGNED">Đã giao</option><option value="ACKNOWLEDGED">Đã xác nhận</option><option value="CLOSED">Đã đóng</option><option value="FALSE_POSITIVE">Phát hiện sai</option></select></label><label>Camera<select v-model="filters.cameraId"><option value="">Tất cả</option><option v-for="camera in cameras" :key="camera.id" :value="camera.id">{{ camera.name }}</option></select></label><label>Địa điểm<select v-model="filters.placeId"><option value="">Tất cả</option><option v-for="place in places" :key="place.id" :value="place.id">{{ place.name }}</option></select></label><label>Hành vi<select v-model="filters.behaviorCode"><option value="">Tất cả</option><option v-for="behavior in behaviors" :key="behavior.id" :value="behavior.code">{{ behavior.nameVi }}</option></select></label><label>Mức độ<select v-model="filters.severity"><option value="">Tất cả</option><option value="CRITICAL">Nghiêm trọng</option><option value="WARNING">Cảnh báo</option><option value="INFO">Thông tin</option></select></label><label>Từ ngày<input v-model="filters.from" type="datetime-local" /></label><label>Đến ngày<input v-model="filters.to" type="datetime-local" /></label><label>Tìm kiếm<input v-model="filters.q" placeholder="Camera, vùng, hành vi..." /></label><button class="primary-button">Lọc</button></form></div>
-  <div class="surface"><div class="card-heading"><h2>Danh sách cảnh báo</h2><span>{{ loading ? 'Đang tải...' : `${alerts.length} dòng / trang` }}</span></div><div class="table-scroll"><table><thead><tr><th>#</th><th>Bắt đầu</th><th>Danh mục hành vi</th><th>Tên vùng</th><th>Camera</th><th>Địa điểm</th><th>Mức độ</th><th>Trạng thái</th></tr></thead><tbody><tr v-for="(item, index) in alerts" :key="item.id" class="click-row" @click="select(item.id)"><td>{{ (page - 1) * 10 + index + 1 }}</td><td>{{ new Date(item.detectedAt).toLocaleString('vi-VN') }}</td><td><strong>{{ item.behaviorName }}</strong><small>{{ item.behaviorCode }} {{ item.behaviorVersion }}</small></td><td>{{ item.zoneId }}</td><td>{{ item.cameraName }}</td><td>{{ item.placeName || '—' }}</td><td><span class="status-pill" :class="item.severity.toLowerCase()">{{ item.severity === 'CRITICAL' ? 'Nghiêm trọng' : item.severity === 'WARNING' ? 'Cảnh báo' : 'Thông tin' }}</span></td><td>{{ item.status }}</td></tr><tr v-if="!alerts.length"><td colspan="8" class="empty">Không có cảnh báo phù hợp.</td></tr></tbody></table></div><div class="pagination"><span>Trang {{ page }} / {{ Math.max(1, Math.ceil(total / 10)) }}</span><div><button class="secondary-button" :disabled="page <= 1" @click="page--; load()">Trước</button><button class="secondary-button" :disabled="page * 10 >= total" @click="page++; load()">Sau</button></div></div></div>
-  <EventDetail :alert-id="selected" :refresh-tick="detailTick" @close="closeDetail" @changed="load" />
+  <section v-show="showList" class="page-head"><div><h1><i class="pi pi-bell" aria-hidden="true" />Danh sách cảnh báo<small v-if="state === 'ready'">({{ total }})</small></h1></div>
+    <form class="search" role="search" @submit.prevent><i class="pi pi-search" aria-hidden="true" /><input v-model="filters.q" class="input" type="search" aria-label="Tìm cảnh báo" placeholder="Tìm theo camera, vùng, hành vi" /></form>
+  </section>
+  <div v-show="showList" class="bar">
+    <div class="segmented" role="group" aria-label="Lọc theo trạng thái"><button type="button" :aria-pressed="!filters.status" @click="filters.status = ''">Tất cả</button><button v-for="item in alertStatusOptions" :key="item.value" type="button" :aria-pressed="filters.status === item.value" @click="filters.status = item.value">{{ item.text }}</button></div>
+    <button type="button" class="btn small" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen"><i class="pi pi-filter" />Bộ lọc{{ extraFilters ? ` (${extraFilters})` : '' }}</button>
+    <button v-if="anyFilter" type="button" class="link" @click="clearFilters">Xóa lọc</button>
+  </div>
+  <form v-if="filtersOpen && showList" class="card filters" @submit.prevent>
+    <label class="field">Camera<select v-model="filters.cameraId" class="input"><option value="">Tất cả</option><option v-for="item in cameras" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+    <label class="field">Địa điểm<select v-model="filters.placeId" class="input"><option value="">Tất cả</option><option v-for="item in places" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+    <label class="field">Hành vi<select v-model="filters.behaviorCode" class="input"><option value="">Tất cả</option><option v-for="item in behaviors" :key="item.id" :value="item.code">{{ item.nameVi }}</option></select></label>
+    <label class="field">Mức độ<select v-model="filters.severity" class="input"><option value="">Tất cả</option><option v-for="item in severityOptions" :key="item.value" :value="item.value">{{ item.text }}</option></select></label>
+    <label class="field">Từ lúc<input v-model="filters.from" class="input" type="datetime-local" /></label>
+    <label class="field">Đến lúc<input v-model="filters.to" class="input" type="datetime-local" /></label>
+  </form>
+  <div v-if="error && alerts.length" class="notice warning" role="alert"><i class="pi pi-wifi" /><div>{{ error }} Danh sách đang giữ kết quả lần cuối.</div></div>
+
+  <div class="layout" :class="{ 'show-detail': !!route.query.id }">
+    <section class="card list" aria-label="Danh sách cảnh báo">
+      <StateBlock v-if="state !== 'ready'" :kind="state" :text="error" @retry="load" />
+      <StateBlock v-else-if="!alerts.length && anyFilter" kind="empty" icon="pi-filter" title="Không có cảnh báo nào khớp" text="Thử đổi hoặc xóa bớt bộ lọc."><button type="button" class="btn small" @click="clearFilters">Xóa lọc</button></StateBlock>
+      <StateBlock v-else-if="!alerts.length" kind="empty" icon="pi-check-circle" title="Chưa có cảnh báo nào" text="Cảnh báo sẽ hiện ở đây ngay khi hệ thống phát hiện vi phạm trong vùng giám sát." />
+      <template v-else>
+        <section v-for="[day, items] in groups" :key="day"><h2>{{ day }}</h2>
+          <button v-for="item in items" :key="item.id" type="button" class="item" :class="{ current: selected === item.id }" :aria-current="selected === item.id || undefined" @click="select(item.id)">
+            <span class="thumb"><img v-if="thumbnails[item.id]" :src="thumbnails[item.id]" alt="" /><i v-else class="pi pi-image" aria-hidden="true" /></span>
+            <span class="text">
+              <span class="top"><strong>{{ item.behaviorName }}</strong><time class="num" :datetime="item.detectedAt">{{ formatTime(item.detectedAt) }}</time></span>
+              <span class="sub">{{ item.cameraName }}, {{ item.zoneId }}</span>
+              <span class="tags"><StatusPill v-bind="alertStatusLabel(item.status)" /><span class="sub">{{ severityLabel(item.severity).text }}<template v-if="dwellText(item.metrics)">, ngồi {{ dwellText(item.metrics) }}</template><template v-if="Number(item.metrics.repeat)">, nhắc lại lần {{ item.metrics.repeat }}</template></span></span>
+              <span v-if="sameSitting(item, alerts).length" class="twin">Cùng một lần ngồi với cảnh báo ở {{ sameSitting(item, alerts).join(', ') }}, do hai vùng trùng nhau</span>
+            </span>
+          </button>
+        </section>
+        <PaginationBar :page="page" :page-size="pageSize" :total="total" @change="goTo" />
+      </template>
+    </section>
+    <EventDetail v-if="selected" :alert-id="selected" :refresh-tick="detailTick" class="detail-pane" @close="closeDetail" @changed="load" />
+  </div>
+  <p v-if="storage" class="muted small storage">Ảnh và clip đang dùng {{ formatBytes(storage.usedBytes) }}, ổ đĩa còn trống {{ formatBytes(storage.freeBytes) }}. Mục tiêu lưu {{ storage.retentionDays }} ngày<template v-if="storage.estimated30DayBytes !== null">, ước tính cần {{ formatBytes(storage.estimated30DayBytes) }}</template>.<template v-if="!storage.cleanupEnabled"> Hệ thống chưa tự xóa dữ liệu cũ.</template></p>
 </template>
+
+<style scoped>
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 8px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 12px 12px; margin-bottom: 8px; }
+.layout { display: grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 10px; align-items: start; }
+.card + .card { margin-top: 0; }
+.list { overflow: hidden; }
+.list h2 { padding: 10px 12px 8px; font-size: .88rem; border-bottom: 1px solid var(--line); }
+.item { display: flex; gap: 10px; width: 100%; padding: 8px 12px 8px 10px; border: 0; border-left: 4px solid transparent; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+.item:hover { background: var(--surface-hover); }
+.item.current { background: var(--brand-tint); border-left-color: var(--brand); }
+.item:focus-visible { outline-offset: -3px; }
+.thumb { flex: none; display: grid; place-items: center; width: 72px; height: 54px; overflow: hidden; border-radius: 6px; background: var(--surface-2); color: var(--slate); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.top { display: flex; justify-content: space-between; gap: 10px; }
+time, .sub { color: var(--slate); font-size: .86rem; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.twin { color: var(--warning); font-size: .84rem; font-weight: 600; }
+.storage { margin-top: 8px; }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .layout.show-detail .list { display: none; }
+}
+</style>

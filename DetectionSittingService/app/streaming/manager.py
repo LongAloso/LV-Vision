@@ -50,6 +50,7 @@ class StreamManager:
     def statuses(self) -> list[dict]:
         with self.lock:
             return [{"cameraId": camera_id, "running": worker.thread.is_alive(),
-                     "connected": worker.connected, "bufferedFrames": len(worker.buffer)}
+                     "connected": worker.connected, "bufferedFrames": len(worker.buffer),
+                     **worker.counters()}
                     for camera_id, worker in self.workers.items()]
 

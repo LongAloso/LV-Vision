@@ -2,7 +2,7 @@
 
 Monorepo giám sát camera và cảnh báo hành vi. [ROADMAP](docs/ROADMAP.md) là nguồn yêu cầu theo giai đoạn; [API contract](docs/API-CONTRACT.md) mô tả giao tiếp giữa các service. Tài liệu hướng dẫn code và kết quả kiểm tra nằm trong [docs/learn](docs/learn/README.md).
 
-**Công nghệ:** .NET 8 (Ocelot, EF Core), Python (FastAPI, SQLAlchemy, Ultralytics YOLO pose, OpenCV), Vue 3 + TypeScript + PrimeVue, PostgreSQL, SQL Server, Redis Streams, RabbitMQ, Docker Compose.
+**Công nghệ:** .NET 8 (Ocelot, EF Core), Python (FastAPI, SQLAlchemy, Ultralytics YOLO pose, OpenCV), Vue 3 + TypeScript, PostgreSQL, SQL Server, Redis Streams, RabbitMQ, Docker Compose.
 
 **Trạng thái:** đang phát triển. Luồng phát hiện người ngồi trong vùng, cảnh báo, clip minh chứng, thông báo và báo cáo đã có code; các detector khác (ngã, nằm, PPE) và FaceID chưa làm.
 

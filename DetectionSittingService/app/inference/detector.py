@@ -8,6 +8,10 @@ from app.domain.zone import Point, point_in_polygon
 from app.inference.model_loader import PoseModel
 
 
+# Below this a box is only good for keeping track of a known person.
+VISIBLE_CONFIDENCE = 0.4
+
+
 @dataclass(frozen=True)
 class PoseDetection:
     bbox: list[int]
@@ -26,8 +30,9 @@ class SittingDetector:
         self.model = model or PoseModel()
 
     def infer(self, frame: np.ndarray, polygon: list[Point] | None = None,
-              zone_id: str | None = None) -> list[PoseDetection]:
-        prediction = self.model.predict(frame)
+              zone_id: str | None = None,
+              min_confidence: float = VISIBLE_CONFIDENCE) -> list[PoseDetection]:
+        prediction = self.model.predict(frame, min_confidence)
         if prediction.keypoints is None or prediction.boxes is None:
             return []
         output: list[PoseDetection] = []

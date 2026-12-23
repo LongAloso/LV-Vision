@@ -17,6 +17,10 @@ class Settings:
     jwt_issuer: str
     jwt_audience: str
     stream_capacity: int
+    track_keep_confidence: float
+    track_new_confidence: float
+    sitting_confirm_seconds: float
+    sitting_repeat_seconds: float
 
 
 settings = Settings(
@@ -32,5 +36,9 @@ settings = Settings(
     jwt_issuer=os.getenv("JWT_ISSUER", ""),
     jwt_audience=os.getenv("JWT_AUDIENCE", ""),
     stream_capacity=int(os.getenv("STREAM_CAPACITY", "2")),
+    track_keep_confidence=float(os.getenv("TRACK_KEEP_CONFIDENCE", "0.15")),
+    track_new_confidence=float(os.getenv("TRACK_NEW_CONFIDENCE", "0.5")),
+    sitting_confirm_seconds=float(os.getenv("SITTING_CONFIRM_SECONDS", "10")),
+    sitting_repeat_seconds=float(os.getenv("SITTING_REPEAT_SECONDS", "600")),
 )
 

@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { edgesCross, insidePolygon, overlapShare, polygonArea, type Point } from '../src/modules/cameras/domain/geometry.ts';
+import { buildRtspUrl, cameraBrands, hostProblem } from '../src/modules/cameras/domain/rtsp.ts';
+
+const square = (x: number, y: number, size: number): Point[] =>
+  [[x, y], [x + size, y], [x + size, y + size], [x, y + size]];
+
+test('overlap is measured against the smaller zone', () => {
+  assert.equal(overlapShare(square(0, 0, 100), square(200, 0, 100)), 0);
+  assert.equal(overlapShare(square(0, 0, 100), square(100, 0, 100)), 0);
+  assert.ok(Math.abs(overlapShare(square(0, 0, 100), square(50, 0, 100)) - .5) < .02);
+  assert.ok(overlapShare(square(0, 0, 400), square(100, 100, 50)) > .98);
+});
+
+test('overlap handles concave zones whose boxes meet but whose areas do not', () => {
+  const corner: Point[] = [[0, 0], [100, 0], [100, 20], [20, 20], [20, 100], [0, 100]];
+  assert.equal(overlapShare(corner, square(40, 40, 50)), 0);
+  assert.equal(overlapShare(square(0, 0, 10), [[0, 0], [5, 5]]), 0);
+});
+
+test('zone shape helpers', () => {
+  assert.equal(polygonArea(square(0, 0, 10)), 100);
+  assert.equal(insidePolygon([5, 5], square(0, 0, 10)), true);
+  assert.equal(insidePolygon([15, 5], square(0, 0, 10)), false);
+  assert.equal(edgesCross(square(0, 0, 10)), false);
+  assert.equal(edgesCross([[0, 0], [10, 10], [10, 0], [0, 10]]), true);
+});
+
+test('camera address is built from the brand and escapes the password', () => {
+  const ezviz = cameraBrands.find(item => item.id === 'ezviz')!;
+  assert.equal(buildRtspUrl({ host: ' 192.168.1.50 ', port: 554, user: ezviz.user, secret: 'ABCDEF', path: ezviz.path }),
+    'rtsp://admin:ABCDEF@192.168.1.50:554/ch1/main');
+  assert.equal(buildRtspUrl({ host: 'cam.lan', port: 8554, user: 'admin', secret: 'p@ss:/1', path: 'live' }),
+    'rtsp://admin:p%40ss%3A%2F1@cam.lan:8554/live');
+  assert.equal(buildRtspUrl({ host: '10.0.0.2', port: 554, user: '', secret: '', path: '' }), 'rtsp://10.0.0.2:554');
+});
+
+test('camera address mistakes are explained', () => {
+  assert.equal(hostProblem('192.168.1.50'), '');
+  assert.equal(hostProblem('camera.lan'), '');
+  for (const bad of ['', 'rtsp://10.0.0.1', '192.168.1.50:554', '192.168.1', '192.168.1.300']) assert.notEqual(hostProblem(bad), '', bad);
+});

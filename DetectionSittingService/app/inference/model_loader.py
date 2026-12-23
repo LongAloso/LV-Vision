@@ -10,8 +10,8 @@ class PoseModel:
         self.model = YOLO(settings.model_path)
         self.lock = Lock()
 
-    def predict(self, frame):
+    def predict(self, frame, min_confidence: float):
         with self.lock:
-            return self.model.predict(frame, conf=0.4, imgsz=settings.model_image_size,
+            return self.model.predict(frame, conf=min_confidence, imgsz=settings.model_image_size,
                                       device=settings.model_device, verbose=False)[0]
 

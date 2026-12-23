@@ -64,6 +64,13 @@ def recent_jobs() -> list[dict]:
     return [json.loads(line) for line in lines if line.startswith("{")]
 
 
+def sitting_events(camera_id: str) -> list[dict]:
+    lines = redis("XREVRANGE", "analytics:events", "+", "-", "COUNT", "50").splitlines()
+    events = [json.loads(line) for line in lines if line.startswith("{")]
+    return [event for event in events if event.get("cameraId") == camera_id
+            and event.get("behaviorCode") == "PERSON_SITTING"]
+
+
 def verify() -> None:
     status, login = request("POST", "/identityservice/api/auth/login",
                             {"userNameOrEmail": "admin", "password": os.getenv("LV_TEST_ADMIN_PASSWORD", "Admin@123")})
@@ -94,13 +101,7 @@ def verify() -> None:
         status_data = None
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
-            raw = redis("XREVRANGE", "analytics:events", "+", "-", "COUNT", "5")
-            for line in raw.splitlines():
-                if line.startswith("{"):
-                    event = json.loads(line)
-                    if event.get("cameraId") == camera_id and event.get("behaviorCode") == "PERSON_SITTING":
-                        detected = event
-                        break
+            detected = next(iter(sitting_events(camera_id)), None)
             _, status_data = request("GET", f"/cameraservice/cameras/{camera_id}/status", token=token)
             if detected and status_data and status_data["fps"] > 0:
                 break
@@ -117,6 +118,9 @@ def verify() -> None:
         _, steady_status = request("GET", f"/cameraservice/cameras/{camera_id}/status", token=token)
         assert steady_status and steady_status["fps"] > 0, steady_status
         assert steady_status["fps"] >= 4.5, ("Below 5 fps development target", steady_status)
+        # Still seated: an episode is reported once, not every few seconds.
+        episodes = [event["metrics"]["episodeId"] for event in sitting_events(camera_id)]
+        assert len(episodes) == 1, ("Repeated sitting events", episodes)
 
         alert_id = f"alert-test-{uuid4().hex[:8]}"
         now = datetime.now(timezone(timedelta(hours=7)))
@@ -136,11 +140,12 @@ def verify() -> None:
         clip_request = urllib.request.Request(BASE + completed["clipUrl"],
                                               headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(clip_request, timeout=12) as response:
-            header = response.read(16)
-            assert response.status == 200 and b"ftyp" in header, header
+            clip = response.read()
+            # avc1 marks H.264; browsers cannot play the older mp4v clips.
+            assert response.status == 200 and b"ftyp" in clip[:16] and b"avc1" in clip, clip[:16]
         print(f"Phase 2B RTSP PASS: camera event, warm-up FPS {status_data['fps']}, "
               f"later FPS {steady_status['fps']}, p50 {steady_status['p50Ms']} ms, "
-              "clean/annotated preview and MP4 clip")
+              "one event per episode, clean/annotated preview and H.264 clip")
     finally:
         if camera_id:
             request("POST", "/detect/sitting/streams/stop", {"cameraId": camera_id}, internal=True)

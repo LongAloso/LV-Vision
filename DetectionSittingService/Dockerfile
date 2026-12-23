@@ -11,6 +11,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN mkdir -p /models && python -c "from ultralytics import YOLO; YOLO('yolo11n-pose.pt')" \
     && mv yolo11n-pose.pt /models/model.pt
+# After the model layers, so that they stay cached. Used to write H.264 clips.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 COPY app ./app
 RUN useradd --create-home --uid 10002 detector \
     && mkdir -p /data/evidence /data/config \

@@ -9,15 +9,24 @@ import cv2
 import httpx
 import numpy as np
 
-from app.application.detection_pipeline import process_detections
+from app.application.detection_pipeline import publish_episode
 from app.application.scenario_runtime import active_sitting_scenarios, target_fps
-from app.inference.detector import SittingDetector
+from app.core.config import settings
+from app.domain.episode import Observation, SittingEpisodes
+from app.domain.tracker import PersonTracker
+from app.domain.zone import Point, point_in_polygon
+from app.inference.detector import VISIBLE_CONFIDENCE, PoseDetection, SittingDetector
 from app.infrastructure.camera_client import CameraServiceClient
 from app.streaming.buffer import FrameBuffer
+from app.streaming.latest_frame import Frame, FrameGrabber
 from app.streaming.preview import annotate_preview
+from app.streaming.status_reporter import StatusReporter
 
 
 LOG = logging.getLogger(__name__)
+# FFmpeg holds back one frame per extra decoder thread. OpenCV's default of one per CPU core
+# measured 0.68 s behind a 25 fps camera on 16 cores; two threads measured 0.12 s.
+DECODER_THREADS = 2
 
 
 class StreamWorker:
@@ -33,20 +42,38 @@ class StreamWorker:
         self.preview_lock = threading.Lock()
         self.connected = False
         self.thread = threading.Thread(target=self.run, name=f"camera-{camera_id}", daemon=True)
-        self.last_event: dict[str, float] = {}
-        self.previous_anchor: dict[str, tuple[float, float]] = {}
+        self.status = StatusReporter(self.update_status)
+        # Kept across reconnects, so a short network drop does not repeat an alert.
+        self.tracker = PersonTracker(settings.track_new_confidence, VISIBLE_CONFIDENCE)
+        self.episodes: dict[str, SittingEpisodes] = {}
+        self.anchors: dict[int, Point] = {}
+        self.grabber: FrameGrabber | None = None
+        self.received_before = 0
+        self.analyzed = 0
+        self.connections = 0
+        self.step_ms: dict[str, float] = {}
 
     def start(self) -> None:
+        self.status.start()
         self.thread.start()
 
     def stop(self) -> None:
         self.stop_event.set()
         self.thread.join(timeout=8)
+        self.status.close()
 
     def latest_preview(self) -> bytes | None:
         with self.preview_lock:
             annotated = self.preview_jpeg
         return annotated if annotated is not None else self.buffer.latest()
+
+    def counters(self) -> dict:
+        """`framesDropped` includes frames skipped on purpose to hold the target FPS."""
+        grabber = self.grabber
+        received = self.received_before + (grabber.received if grabber else 0)
+        return {"framesReceived": received, "framesAnalyzed": self.analyzed,
+                "framesDropped": max(0, received - self.analyzed),
+                "reconnects": max(0, self.connections - 1), "stepMs": dict(self.step_ms)}
 
     def update_status(self, fps: float, p50: float, p95: float, active: bool) -> None:
         worker_id = f"sitting-{os.getenv('HOSTNAME', 'worker')}" if active else None
@@ -64,11 +91,12 @@ class StreamWorker:
         stream_url = self.runtime["rtspUrl"]
         scenarios = active_sitting_scenarios(self.runtime)
         while not self.stop_event.is_set():
-            capture = cv2.VideoCapture(stream_url)
+            capture = cv2.VideoCapture(stream_url, cv2.CAP_FFMPEG,
+                                       [cv2.CAP_PROP_N_THREADS, DECODER_THREADS])
             if not capture.isOpened():
                 self.connected = False
                 LOG.warning("RTSP camera %s unavailable; retrying", self.camera_id)
-                self.update_status(0, 0, 0, False)
+                self.status.push(0, 0, 0, False)
                 capture.release()
                 self.stop_event.wait(2)
                 continue
@@ -78,66 +106,87 @@ class StreamWorker:
     def _consume(self, capture: cv2.VideoCapture, interval: float, scenarios: list[dict]) -> None:
         durations: deque[float] = deque(maxlen=100)
         processed = 0
-        window_started = time.monotonic()
-        next_sample = 0.0
-        last_preview = 0.0
+        window_started = next_turn = time.monotonic()
+        grabber = self.grabber = FrameGrabber(capture, self.buffer, interval)
+        self.connections += 1
+        grabber.start()
         try:
-            while not self.stop_event.is_set():
-                ok, frame = capture.read()
-                if not ok:
-                    break
+            while not self.stop_event.wait(max(0.0, next_turn - time.monotonic())):
+                frame = grabber.next_frame(timeout=1)
+                if frame is None:
+                    if grabber.closed:
+                        break
+                    continue
                 self.connected = True
                 now = time.monotonic()
-                if next_sample == 0.0:
-                    next_sample = now
-                if now < next_sample - 0.02:
-                    continue
-                next_sample = max(next_sample + interval, now + 0.02)
-                self.buffer.add(time.time(), frame)
-                started = time.perf_counter()
-                detections = self.detector.infer(frame) if scenarios else []
-                self._process_scenarios(frame, detections, scenarios, now)
-                if scenarios and now - last_preview >= interval:
-                    self._update_preview(frame, detections, scenarios)
-                    last_preview = now
-                durations.append((time.perf_counter() - started) * 1000)
+                next_turn = max(next_turn + interval, now)
+                if scenarios:
+                    self._analyze(frame, scenarios)
+                    durations.append((time.monotonic() - now) * 1000)
+                self.analyzed += 1
                 processed += 1
                 if now - window_started >= 5:
                     measured_fps = processed / (now - window_started)
-                    self.update_status(measured_fps, float(np.percentile(durations, 50)),
-                                       float(np.percentile(durations, 95)), True)
+                    p50, p95 = np.percentile(durations, (50, 95)) if durations else (0, 0)
+                    self.status.push(measured_fps, float(p50), float(p95), True)
                     window_started = now
                     processed = 0
         except Exception:
             LOG.exception("Camera worker %s failed; reconnecting", self.camera_id)
         finally:
             self.connected = False
-            capture.release()
-            self.update_status(0, 0, 0, False)
+            grabber.stop()
+            self.received_before += grabber.received
+            self.grabber = None
+            self.status.push(0, 0, 0, False)
 
-    def _process_scenarios(self, frame, detections: list, scenarios: list[dict], now: float) -> None:
+    def _analyze(self, frame: Frame, scenarios: list[dict]) -> None:
+        started = time.perf_counter()
+        detections = self.detector.infer(frame.image, min_confidence=settings.track_keep_confidence)
+        inferred = time.perf_counter()
+        track_ids = self.tracker.update([(item.bbox, item.confidence) for item in detections], frame.read_at)
+        self._process_scenarios(frame, detections, track_ids, scenarios)
+        judged = time.perf_counter()
+        self._update_preview(
+            frame.image, [item for item in detections if item.confidence >= VISIBLE_CONFIDENCE], scenarios)
+        self.step_ms = {name: round(seconds * 1000, 1) for name, seconds in (
+            ("inference", inferred - started), ("rules", judged - inferred),
+            ("preview", time.perf_counter() - judged))}
+
+    def _process_scenarios(self, frame: Frame, detections: list[PoseDetection],
+                           track_ids: list[int | None], scenarios: list[dict]) -> None:
         for scenario in scenarios:
-            key = scenario["id"]
+            episodes = self.episodes.setdefault(scenario["id"], SittingEpisodes(
+                settings.sitting_confirm_seconds, repeat_seconds=settings.sitting_repeat_seconds))
             polygon = [tuple(point) for point in scenario["zonePolygon"]]
-            can_publish = now - self.last_event.get(key, 0) >= 5
-            anchor = next((item.anchor for item in detections if item.posture == "SITTING"), None)
-            previous = self.previous_anchor.get(key)
-            motion_px = math.dist(anchor, previous) if anchor and previous else 0.0
-            if anchor:
-                self.previous_anchor[key] = anchor
-            results = process_detections(
-                frame, detections, camera_id=self.camera_id, zone_id=scenario["zoneId"],
-                polygon=polygon, behavior_version=scenario["behaviorVersion"],
-                publish=can_publish, save_preview=False, motion_px=round(motion_px, 1))
-            if can_publish and any(result.posture == "SITTING" and result.inZone for result in results):
-                self.last_event[key] = now
+            reports = episodes.update([Observation(
+                track_id, item.bbox,
+                item.posture if item.confidence >= VISIBLE_CONFIDENCE else "UNKNOWN",
+                point_in_polygon(item.anchor, polygon),
+            ) for item, track_id in zip(detections, track_ids)], frame.read_at)
+            for report in reports:
+                detected = detections[track_ids.index(report.track_id)]
+                previous = self.anchors.get(report.track_id, detected.anchor)
+                try:
+                    publish_episode(
+                        frame.image, detected, report, camera_id=self.camera_id,
+                        zone_id=scenario["zoneId"], behavior_version=scenario["behaviorVersion"],
+                        read_at=frame.read_at, motion_px=round(math.dist(detected.anchor, previous), 1))
+                except Exception:
+                    # Disk or Redis trouble: keep watching and try this report again shortly.
+                    LOG.exception("Cannot report sitting on camera %s; will retry", self.camera_id)
+                    episodes.mark_failed(report.episode_id, frame.read_at)
+                else:
+                    episodes.mark_reported(report.episode_id, frame.read_at)
+        self.anchors = {track_id: item.anchor for item, track_id in zip(detections, track_ids)
+                        if track_id is not None}
 
-    def _update_preview(self, frame, detections: list, scenarios: list[dict]) -> None:
+    def _update_preview(self, image: np.ndarray, detections: list[PoseDetection],
+                        scenarios: list[dict]) -> None:
         annotated = annotate_preview(
-            frame, detections,
+            image, detections,
             [[tuple(point) for point in scenario["zonePolygon"]] for scenario in scenarios])
         encoded, preview = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
         if encoded:
             with self.preview_lock:
                 self.preview_jpeg = preview.tobytes()
-
