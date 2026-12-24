@@ -1,0 +1,84 @@
+"""Bộ thử riêng: một hệ thống thứ hai với dữ liệu và tài khoản riêng, không đụng hệ thống đang dùng.
+
+    python scripts/test_stack.py up            # bật (cần các image đã build và khoảng 3 GB bộ nhớ trống)
+    python scripts/test_stack.py up --gateway  # như trên, nhưng video đi qua cổng video
+    python scripts/test_stack.py verify        # chạy mọi bài kiểm tra trọn luồng verify_*.py
+    python scripts/test_stack.py verify rtsp   # chỉ những bài có chữ này trong tên
+    python scripts/test_stack.py down          # tắt và xóa toàn bộ dữ liệu của bộ thử
+
+Web của bộ thử: http://localhost:23000, tài khoản mẫu admin và mod (mật khẩu trong IdentityService/README.md).
+"""
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = "lv-test"
+COMPOSE = ["docker", "compose", "-p", PROJECT, "--env-file", "docker-compose.test.env",
+           "-f", "docker-compose.dev.yml", "-f", "docker-compose.test.yml"]
+NEEDED_GB = 3.0
+CHECKS = ["IdentityService/tests/verify_accounts.py", "CameraService/tests/verify_phase2a.py", "DetectionSittingService/tests/verify_phase2b.py",
+          "DetectionSittingService/tests/verify_phase2b_rtsp.py", "AlertService/tests/verify_phase2c.py",
+          "NotificationService/tests/verify_phase2d.py", "ReportService/tests/verify_phase3_reports.py"]
+
+
+def compose(*arguments: str, **extra: str) -> int:
+    return subprocess.run([*COMPOSE, *arguments], cwd=ROOT, env={**os.environ, **extra}).returncode
+
+
+def free_gb() -> float:
+    text = subprocess.run(["docker", "run", "--rm", "--pull", "never", "--entrypoint", "cat",
+                           "lv-vision-camera-service", "/proc/meminfo"], capture_output=True, text=True, check=True).stdout
+    return next(int(line.split()[1]) for line in text.splitlines() if line.startswith("MemAvailable")) / 1024 ** 2
+
+
+def up(gateway: bool) -> int:
+    free = free_gb()
+    if free < NEEDED_GB:
+        print(f"Docker chỉ còn trống {free:.1f} GB, bộ thử cần khoảng {NEEDED_GB:.0f} GB. Không bật, để hệ thống đang dùng không bị ảnh hưởng.")
+        return 1
+    wanted = {"VIDEO_GATEWAY_URL": "http://video-gateway:9997", "VIDEO_GATEWAY_CAMERAS": "all"} if gateway else {
+        "VIDEO_GATEWAY_URL": "", "VIDEO_GATEWAY_CAMERAS": ""}
+    failed = compose(*(["--profile", "gateway"] if gateway else []), "up", "-d", "--no-build", "--wait",
+                     "--wait-timeout", "240", **wanted)
+    print("Chưa bật được, xem lỗi ở trên." if failed else f"Đã bật. Docker còn trống {free_gb():.1f} GB. Web: http://localhost:23000")
+    return failed
+
+
+def verify(only: str = "") -> int:
+    """One after another, so that each check has the computer to itself."""
+    # The project name decides which containers the checks touch, so it is always set here.
+    environment = {**os.environ, "COMPOSE_PROJECT_NAME": PROJECT, "COMPOSE_ENV_FILES": "docker-compose.test.env",
+                   "LV_GATEWAY_URL": "http://localhost:28888", "LV_WEB_URL": "http://localhost:23000",
+                   "LV_TEST_MIN_FPS": "2",  # shares the machine with the detector in use
+                   "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
+    failures = 0
+    for check in (check for check in CHECKS if only in check):
+        started = time.monotonic()
+        done = subprocess.run([sys.executable, check], cwd=ROOT, env=environment, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
+        failures += done.returncode != 0
+        print(f"{'ĐẠT ' if done.returncode == 0 else 'HỎNG'} {check} ({time.monotonic() - started:.0f} giây)")
+        lines = (done.stdout + done.stderr).strip().splitlines()
+        print("     " + "\n     ".join(lines[-1:] if done.returncode == 0 else lines[-12:]), flush=True)
+    return failures
+
+
+def main(arguments: list[str]) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    match arguments:
+        case ["up", *options] if options in ([], ["--gateway"]):
+            return up(bool(options))
+        case ["verify", *only] if len(only) < 2:
+            return verify(*only)
+        case ["down"]:
+            return compose("--profile", "gateway", "down", "-v", "--remove-orphans")
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

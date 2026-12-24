@@ -4,6 +4,7 @@ using IdentityService.Application.DTOs.Common;
 using IdentityService.Application.DTOs.Roles;
 using IdentityService.Domain.Entities;
 using IdentityService.Domain.Interfaces;
+using IdentityService.Domain.Security;
 
 namespace IdentityService.Application.Services;
 
@@ -64,12 +65,11 @@ public class RoleService
 
     public async Task<RoleDto> CreateAsync(CreateRoleRequestDto request, CancellationToken ct = default)
     {
-        // Manual validation
-        await _createValidator.ValidateAsync(request, ct);
-        
+        await _createValidator.ValidateAndThrowAsync(request, ct);
+
         var existing = await _roleRepository.GetByNameAsync(request.Name, ct);
         if (existing is not null)
-            throw new InvalidOperationException("Role name already exists.");
+            throw new InvalidOperationException("Tên vai trò này đã có.");
 
         foreach (var permName in request.Permissions.Distinct())
         {
@@ -90,13 +90,13 @@ public class RoleService
         return MapToDto(role);
     }
 
-    public async Task<RoleDto?> UpdateAsync(string id, UpdateRoleRequestDto request, CancellationToken ct = default)
+    public async Task<RoleDto?> UpdateAsync(string id, UpdateRoleRequestDto request, string? actorUserId = null, CancellationToken ct = default)
     {
-        // Manual validation
-        await _updateValidator.ValidateAsync(request, ct);
-        
+        await _updateValidator.ValidateAndThrowAsync(request, ct);
+
         var role = await _roleRepository.GetByIdAsync(id, ct);
         if (role is null) return null;
+        await RequireSafeChangeAsync(role, request.Permissions, actorUserId, ct);
 
         foreach (var permName in request.Permissions.Distinct())
         {
@@ -113,14 +113,34 @@ public class RoleService
         return MapToDto(role);
     }
 
-    public async Task<bool> DeleteAsync(string id, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(string id, string? actorUserId = null, CancellationToken ct = default)
     {
         var role = await _roleRepository.GetByIdAsync(id, ct);
         if (role is null) return false;
+        await RequireSafeChangeAsync(role, [], actorUserId, ct);
 
         await _userRepository.IncrementAuthzVersionForRoleAsync(id, ct);
         await _roleRepository.DeleteAsync(id, ct);
         return true;
+    }
+
+    /// <summary>
+    /// Someone must always be left who can manage accounts. Nobody can lock themselves or change their
+    /// own roles (UserService), so it is enough that nobody weakens a role they hold.
+    /// </summary>
+    private async Task RequireSafeChangeAsync(Role role, List<string> permissions, string? actorUserId, CancellationToken ct)
+    {
+        if (string.Equals(role.Name, "Admin", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Vai trò Admin luôn có đủ quyền, không sửa hay xóa được.");
+
+        var lost = new[] { SpcPermissions.Users.Manage, SpcPermissions.Roles.Manage }
+            .Where(p => role.Permissions.Contains(p, StringComparer.OrdinalIgnoreCase)
+                        && !permissions.Contains(p, StringComparer.OrdinalIgnoreCase));
+        if (actorUserId is null || !lost.Any()) return;
+
+        var actor = await _userRepository.GetByIdAsync(actorUserId, ct);
+        if (actor?.Roles.Contains(role.Name, StringComparer.OrdinalIgnoreCase) == true)
+            throw new InvalidOperationException("Bạn đang giữ vai trò này nên không thể bỏ quyền quản lý tài khoản của nó.");
     }
 
     private static RoleDto MapToDto(Role role) => new()

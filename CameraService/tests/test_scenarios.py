@@ -37,7 +37,8 @@ class ScenarioApiTests(unittest.TestCase):
             db.execute(text("CREATE SCHEMA camera"))  # fails, on purpose, on a database already in use
         initialize()
         with engine.begin() as db:  # back to a table from before this change, holding a zone
-            db.execute(text("ALTER TABLE camera.scenarios DROP COLUMN IF EXISTS dwell_seconds"))
+            for column in ("dwell_seconds", "frame_width", "frame_height", "schedule"):
+                db.execute(text(f"ALTER TABLE camera.scenarios DROP COLUMN IF EXISTS {column}"))
             db.execute(text("INSERT INTO camera.cameras (id, name, rtsp_url, is_active, target_fps, fps, p50_ms, p95_ms, "
                             "status_updated_at, created_at) VALUES ('cam-1', 'Cam', 'rtsp://camera/live', true, 5, "
                             "0, 0, 0, now(), now())"))
@@ -83,8 +84,33 @@ class ScenarioApiTests(unittest.TestCase):
         self.assertEqual(200, self.client.put(path, json=self.body(dwellSeconds=None)).status_code)
         self.assertIsNone(self.runtime()["Kho"]["dwellSeconds"])
 
+    def test_the_size_of_the_picture_drawn_on_reaches_the_detector(self):
+        created = self.client.post("/api/scenarios", json=self.body(frameWidth=1920, frameHeight=1080))
+        self.assertEqual(201, created.status_code, created.text)
+        self.addCleanup(self.client.delete, f"/api/scenarios/{created.json()['id']}")
+        size = lambda row: (row["frameWidth"], row["frameHeight"])
+        self.assertEqual([(1920, 1080)] * 2, [size(created.json()), size(self.runtime()["Kho"])])
+        self.assertEqual((None, None), size(self.runtime()["zone-old"]))
+
+    def test_hours_reach_the_detector_and_can_be_taken_away(self):
+        hours = {"days": [5, 1, 5], "start": "22:00", "end": "06:00"}
+        created = self.client.post("/api/scenarios", json=self.body(schedule=hours))
+        self.assertEqual(201, created.status_code, created.text)
+        path = f"/api/scenarios/{created.json()['id']}"
+        self.addCleanup(self.client.delete, path)
+        kept = {**hours, "days": [1, 5]}
+        self.assertEqual([kept, kept], [created.json()["schedule"], self.runtime()["Kho"]["schedule"]])
+        self.assertIsNone(self.runtime()["zone-old"]["schedule"])
+        self.assertEqual(200, self.client.put(path, json=self.body(schedule=None)).status_code)
+        self.assertIsNone(self.runtime()["Kho"]["schedule"])
+
     def test_wrong_values_are_refused(self):
-        for changes in ({"dwellSeconds": 0}, {"dwellSeconds": 601}, {"dwellSeconds": "abc"}, {"dwellSeconds": 2.5},
+        hours = {"days": [1], "start": "08:00", "end": "17:00"}
+        for changes in (*({"schedule": {**hours, **wrong}} for wrong in (
+                            {"days": []}, {"days": [0]}, {"days": [8]}, {"start": "24:00"}, {"end": "7:00"}, {"end": None})),
+                        {"frameWidth": 1920}, {"frameHeight": 1080}, {"frameWidth": 0, "frameHeight": 0},
+                        {"frameWidth": 80, "frameHeight": 90},  # smaller than the zone
+                        {"dwellSeconds": 0}, {"dwellSeconds": 601}, {"dwellSeconds": "abc"}, {"dwellSeconds": 2.5},
                         {"zoneMode": "ALL"}, {"behaviorCode": "NO_HELMET"}, {"detectorUrl": "http://other/detect"}):
             response = self.client.post("/api/scenarios", json=self.body(**changes))
             self.assertEqual(422, response.status_code, changes)

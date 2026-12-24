@@ -54,8 +54,13 @@ class Scenario(Base):
     behavior_version: Mapped[str] = mapped_column(String(20), default="v1", nullable=False)
     zone_id: Mapped[str] = mapped_column(String(80), nullable=False)
     zone_polygon: Mapped[list] = mapped_column(JSON, nullable=False)
+    # Size of the picture the zone was drawn on; NULL for zones from before it was kept.
+    frame_width: Mapped[int | None] = mapped_column(Integer)
+    frame_height: Mapped[int | None] = mapped_column(Integer)
     # Seconds before an alert; NULL uses the behaviour's own default.
     dwell_seconds: Mapped[int | None] = mapped_column(Integer)
+    # {"days": [1..7], "start": "22:00", "end": "06:00"} in Vietnamese time; NULL watches all the time.
+    schedule: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     zone_mode: Mapped[str] = mapped_column(String(20), default="ANY", nullable=False)
     detector_url: Mapped[str] = mapped_column(String(500), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

@@ -51,7 +51,7 @@ jobs:
           LV_TEST_DATABASE_URL: postgresql+psycopg://postgres@localhost/postgres
         run: |
           set -o pipefail
-          for test in CameraService/tests/test_scenarios.py AlertService/tests/test_catalog.py \
+          for test in CameraService/tests/test_scenarios.py CameraService/tests/test_video_gateway.py AlertService/tests/test_catalog.py \
                       ReportService/tests/test_vietnam_days.py SystemService/tests/test_storage_status.py; do
             "$RUNNER_TEMP/${test%%/*}/bin/python" "$test" 2>&1 | tee -a result.txt
           done

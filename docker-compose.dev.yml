@@ -181,6 +181,12 @@ services:
     environment:
       <<: [*postgres-url, *internal-key, *python-auth]
       CAMERA_RTSP_KEY: "${CAMERA_RTSP_KEY:-development-only-camera-rtsp-encryption-key-1234567890}"
+      # Cổng video, tắt sẵn. Bật: chạy với --profile gateway, đặt VIDEO_GATEWAY_URL=http://video-gateway:9997
+      # và VIDEO_GATEWAY_CAMERAS=<mã camera, cách nhau dấu phẩy> hoặc all.
+      VIDEO_GATEWAY_URL: "${VIDEO_GATEWAY_URL:-}"
+      VIDEO_GATEWAY_CAMERAS: "${VIDEO_GATEWAY_CAMERAS:-}"
+      VIDEO_GATEWAY_ADMIN_PASSWORD: "${VIDEO_GATEWAY_ADMIN_PASSWORD:-development-only-gateway-admin}"
+      VIDEO_GATEWAY_VIEW_PASSWORD: "${VIDEO_GATEWAY_VIEW_PASSWORD:-development-only-gateway-view}"
     expose:
       - "5101"
     depends_on:
@@ -188,6 +194,21 @@ services:
         condition: service_healthy
       identityservice:
         condition: service_healthy
+
+  # ---------- 8b. Cổng video (MediaMTX, tùy chọn): chỉ chạy với --profile gateway ----------
+  video-gateway:
+    image: bluenviron/mediamtx:1.21.2
+    container_name: lv-video-gateway-dev
+    profiles: ["gateway"]
+    restart: unless-stopped
+    environment:
+      MTX_AUTHINTERNALUSERS_0_PASS: "${VIDEO_GATEWAY_VIEW_PASSWORD:-development-only-gateway-view}"
+      MTX_AUTHINTERNALUSERS_1_PASS: "${VIDEO_GATEWAY_ADMIN_PASSWORD:-development-only-gateway-admin}"
+    expose:
+      - "8554"
+      - "9997"
+    volumes:
+      - ./VideoGateway/mediamtx.yml:/mediamtx.yml:ro
 
   # ---------- 9. Detector ngồi lối đi (Python, Phase 2B) ----------
   detection-sitting:

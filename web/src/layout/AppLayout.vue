@@ -2,11 +2,14 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { canOpen, logout, session } from '../core/auth/session';
-import { cameras, detectorDown, fleetError, fleetLoaded, watchedCount, startFleetPolling, stopFleetPolling } from '../core/stores/fleet';
+import { cameras, detectorDown, fleetError, fleetLoaded, restingCount, watchedCount, startFleetPolling, stopFleetPolling } from '../core/stores/fleet';
 import { theme, toggleTheme } from '../core/theme';
 import { receiveAlert, receiveCamera, receiveNotification } from '../core/websocket/live';
 import { useWebSocket } from '../core/websocket/useWebSocket';
+import { criticalWaiting } from '../core/stores/critical';
+import ChangePassword from '../modules/accounts/ChangePassword.vue';
 import BrandMark from '../ui/BrandMark.vue';
+import CriticalBand from './CriticalBand.vue';
 import { navGroups, tabPaths } from './navigation';
 import NoticeBell from './NoticeBell.vue';
 import SideMenu from './SideMenu.vue';
@@ -14,6 +17,7 @@ import UserMenu from './UserMenu.vue';
 
 const route = useRoute(); const router = useRouter();
 const menuOpen = ref(false);
+const changingPassword = ref(false);
 const groups = computed(() => navGroups
   .map(group => ({ ...group, items: group.items.filter(item => canOpen(item.permission)) }))
   .filter(group => group.items.length));
@@ -27,8 +31,9 @@ const watching = computed(() => {
   if (!fleetLoaded.value) return { tone: 'muted', text: 'Đang kiểm tra camera…' };
   if (fleetError.value || detectorDown.value) return { tone: 'critical', text: 'Mất kết nối dịch vụ camera' };
   if (!cameras.value.length) return { tone: 'muted', text: 'Chưa có camera' };
-  const text = `${watchedCount.value}/${cameras.value.length} camera đang giám sát`;
-  return { tone: watchedCount.value === cameras.value.length ? 'ok' : watchedCount.value ? 'warning' : 'critical', text };
+  const text = `${watchedCount.value}/${cameras.value.length} camera đang giám sát${restingCount.value ? `, ${restingCount.value} ngoài giờ` : ''}`;
+  const fine = watchedCount.value + restingCount.value;
+  return { tone: fine === cameras.value.length ? 'ok' : fine ? 'warning' : 'critical', text };
 });
 function toggleMenu() { folded.value = !folded.value; localStorage.setItem('lv-vision-menu', folded.value ? 'closed' : 'open'); }
 function findAlerts() {
@@ -54,7 +59,7 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
 </script>
 
 <template>
-  <div class="shell" :class="{ folded }">
+  <div class="shell" :class="{ folded, alarm: criticalWaiting.length }">
     <a class="skip" href="#main">Tới nội dung chính</a>
     <header class="topbar">
       <button type="button" class="icon-btn wide-only" :aria-label="folded ? 'Mở menu' : 'Thu menu'" :title="folded ? 'Mở menu' : 'Thu menu'" aria-controls="menu" :aria-expanded="!folded" @click="toggleMenu"><i class="pi pi-bars" /></button>
@@ -65,9 +70,10 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
         <form v-if="canOpen('Alert.Read')" class="search find" role="search" @submit.prevent="findAlerts"><i class="pi pi-search" aria-hidden="true" /><input ref="searchBox" v-model="search" class="input" type="search" aria-label="Tìm cảnh báo" placeholder="Tìm cảnh báo theo camera, vùng" /><kbd aria-hidden="true">Ctrl K</kbd></form>
         <NoticeBell />
         <button type="button" class="icon-btn wide-only" :aria-label="theme === 'dark' ? 'Dùng giao diện sáng' : 'Dùng giao diện tối'" :title="theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'" @click="toggleTheme"><i class="pi" :class="theme === 'dark' ? 'pi-sun' : 'pi-moon'" /></button>
-        <UserMenu class="wide-only" @sign-out="signOut" />
+        <UserMenu class="wide-only" @sign-out="signOut" @change-password="changingPassword = true" />
       </div>
     </header>
+    <CriticalBand v-if="canOpen('Alert.Read')" />
     <div v-if="menuOpen" class="scrim" @click="menuOpen = false" />
     <aside id="menu" class="sidebar" :class="{ open: menuOpen }" @keydown.esc="menuOpen = false">
       <SideMenu ref="menu" :groups="groups" />
@@ -75,6 +81,7 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
       <div class="account">
         <strong>{{ session.user?.fullName || session.user?.userName }}</strong>
         <button type="button" class="btn small" @click="toggleTheme"><i class="pi" :class="theme === 'dark' ? 'pi-sun' : 'pi-moon'" />{{ theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối' }}</button>
+        <button type="button" class="btn small" @click="changingPassword = true"><i class="pi pi-key" />Đổi mật khẩu</button>
         <button type="button" class="btn small" @click="signOut"><i class="pi pi-sign-out" />Đăng xuất</button>
       </div>
     </aside>
@@ -82,6 +89,7 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
       <nav v-if="currentGroup" class="strip" :aria-label="`Các trang trong ${currentGroup.title}`"><RouterLink v-for="item in currentGroup.items" :key="item.to" :to="item.to"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.label }}</RouterLink></nav>
       <main id="main" class="main"><RouterView /></main>
     </div>
+    <ChangePassword v-if="changingPassword" :user-name="session.user?.userName || ''" @close="changingPassword = false" @done="changingPassword = false" @signed-out="signOut" />
     <nav class="tabbar" aria-label="Chuyển trang nhanh">
       <RouterLink v-for="item in tabs" :key="item.to" :to="item.to"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.to === '/cameras' ? 'Camera' : item.label }}</RouterLink>
       <button type="button" aria-controls="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><i class="pi pi-bars" aria-hidden="true" />Menu</button>
@@ -90,7 +98,8 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
 </template>
 
 <style scoped>
-.shell { display: grid; grid-template: auto 1fr / 236px minmax(0, 1fr); min-height: 100dvh; }
+.shell { --under: calc(var(--topbar) + var(--band, 0px)); display: grid; grid-template: auto 1fr / 236px minmax(0, 1fr); min-height: 100dvh; }
+.shell.alarm { grid-template-rows: auto auto 1fr; }
 .shell.folded { grid-template-columns: 0 minmax(0, 1fr); }
 .shell.folded .sidebar { visibility: hidden; }
 .skip { position: fixed; top: -60px; left: 12px; z-index: 70; padding: 10px 16px; background: var(--brand); color: var(--on-brand); border-radius: var(--radius-sm); }
@@ -108,12 +117,12 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
 .find { width: 280px; margin-right: 4px; }
 .find .input { border-color: var(--line); padding-right: 58px; }
 .find kbd { position: absolute; right: 7px; top: calc(var(--control) / 2 - 9px); padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink-2); font: .78rem/16px var(--mono); }
-.sidebar { position: sticky; top: var(--topbar); height: calc(100dvh - var(--topbar)); display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-right: 1px solid var(--line); }
+.sidebar { position: sticky; top: var(--under); height: calc(100dvh - var(--under)); display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-right: 1px solid var(--line); }
 .foot { display: flex; align-items: center; gap: 9px; flex: none; min-height: 30px; padding: 0 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: .88rem; }
 .foot i { width: 13px; height: 13px; border-radius: 50%; background: var(--slate); }
 .foot.ok i { background: var(--brand); } .foot.warning i { background: var(--warning-mark); } .foot.critical i { background: var(--critical-mark); }
 .workspace { display: flex; flex-direction: column; min-width: 0; }
-.strip { position: sticky; top: var(--topbar); z-index: 20; display: flex; flex: none; gap: 4px; padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.strip { position: sticky; top: var(--under); z-index: 20; display: flex; flex: none; gap: 4px; padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .strip a { display: flex; align-items: center; gap: 9px; height: 37px; padding: 0 13px; border-bottom: 2px solid transparent; color: var(--ink-2); font-size: .95rem; white-space: nowrap; }
 .strip a:hover { color: var(--ink); }
 .strip a.router-link-active { border-color: var(--brand); color: var(--brand-text); }

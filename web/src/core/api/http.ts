@@ -10,7 +10,9 @@ http.interceptors.request.use(config => {
 /** Called when the server no longer accepts the session (expired, or opened on another device). */
 export function onSessionLost(handler: () => void): void {
   http.interceptors.response.use(undefined, error => {
-    if (error?.response?.status === 401 && !String(error.config?.url).includes('/auth/')) handler();
+    // 'reauth…': the session is fine, only the password typed to confirm an action was wrong.
+    const confirming = String(error?.response?.data?.code ?? '').startsWith('reauth');
+    if (error?.response?.status === 401 && !confirming && !String(error.config?.url).includes('/auth/')) handler();
     return Promise.reject(error);
   });
 }

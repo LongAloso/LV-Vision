@@ -61,9 +61,11 @@ public class UserService
 
     public async Task<UserDto> CreateAsync(CreateUserRequestDto request, CancellationToken cancellationToken = default)
     {
-        // Manual validation
-        await _createValidator.ValidateAsync(request, cancellationToken);
-        
+        await _createValidator.ValidateAndThrowAsync(request, cancellationToken);
+        if (await _userRepository.GetByUserNameAsync(request.UserName, cancellationToken) is not null)
+            throw new InvalidOperationException("Tên đăng nhập này đã có người dùng.");
+        await RequireFreeEmailAsync(request.Email, null, cancellationToken);
+
         var user = new User
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -92,11 +94,20 @@ public class UserService
 
     public async Task<UserDto?> UpdateAsync(string id, UpdateUserRequestDto request, string? actorUserId = null, CancellationToken cancellationToken = default)
     {
-        // Manual validation
-        await _updateValidator.ValidateAsync(request, cancellationToken);
-        
+        await _updateValidator.ValidateAndThrowAsync(request, cancellationToken);
+
         var user = await _userRepository.GetByIdAsync(id, cancellationToken);
         if (user is null) return null;
+
+        var isSelf = IsSameUser(actorUserId, user.Id);
+        if (isSelf && !request.IsActive)
+            throw new InvalidOperationException("Bạn không thể tự khóa tài khoản của mình.");
+        await RequireFreeEmailAsync(request.Email, user.Id, cancellationToken);
+
+        // A locked account, or one whose password was reset by someone else, must not stay signed in.
+        var endSession = !isSelf && (user.IsActive && !request.IsActive || !string.IsNullOrWhiteSpace(request.Password));
+        if (endSession)
+            user.ActiveSessionId = null;
 
         var oldRoles = (user.Roles ?? new List<string>()).ToList();
         var oldDepartments = (user.Departments ?? new List<string>()).ToList();
@@ -104,7 +115,7 @@ public class UserService
         user.FullName = request.FullName;
         user.Email = request.Email;
         user.IsActive = request.IsActive;
-        if (actorUserId != id)
+        if (!isSelf)
         {
             user.Roles = request.Roles;
         }
@@ -125,20 +136,20 @@ public class UserService
             user.LockoutEnabled = false;
             user.LockoutEndUtc = null;
             user.MustChangePassword = !string.IsNullOrWhiteSpace(actorUserId)
-                && !string.Equals(actorUserId, user.Id, StringComparison.OrdinalIgnoreCase);
+                && !isSelf;
         }
 
         await _userRepository.UpdateAsync(user, cancellationToken);
 
-        if (actorUserId != id)
+        if (!isSelf)
         {
             await AssignDepartmentsInternalAsync(user.Id, request.Departments, cancellationToken);
         }
 
-        var rolesChanged = actorUserId != id && !oldRoles.SequenceEqual(request.Roles ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
-        var departmentsChanged = actorUserId != id && !oldDepartments.SequenceEqual(request.Departments ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+        var rolesChanged = !isSelf && !oldRoles.SequenceEqual(request.Roles ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+        var departmentsChanged = !isSelf && !oldDepartments.SequenceEqual(request.Departments ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
 
-        if (rolesChanged || departmentsChanged)
+        if (rolesChanged || departmentsChanged || endSession)
         {
             await _userRepository.IncrementAuthzVersionAsync(user.Id, cancellationToken);
         }
@@ -179,10 +190,12 @@ public class UserService
         await _userDepartmentRepository.AssignDepartmentsAsync(userId, input, ct);
     }
 
-    public async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteAsync(string id, string? actorUserId = null, CancellationToken cancellationToken = default)
     {
         var user = await _userRepository.GetByIdAsync(id, cancellationToken);
         if (user is null) return false;
+        if (IsSameUser(actorUserId, user.Id))
+            throw new InvalidOperationException("Bạn không thể tự xóa tài khoản của mình.");
 
         await _userRepository.DeleteAsync(id, cancellationToken);
         return true;
@@ -197,6 +210,19 @@ public class UserService
             UserName = u.UserName,
             FullName = u.FullName
         }).ToList();
+    }
+
+    /// <summary>The same id may be written with or without dashes.</summary>
+    private static bool IsSameUser(string? actorUserId, string userId) =>
+        Guid.TryParse(actorUserId, out var actor) && Guid.TryParse(userId, out var user)
+            ? actor == user
+            : string.Equals(actorUserId, userId, StringComparison.OrdinalIgnoreCase);
+
+    private async Task RequireFreeEmailAsync(string email, string? ownerId, CancellationToken ct)
+    {
+        var known = await _userRepository.GetByEmailAsync(email, ct);
+        if (known is not null && !IsSameUser(ownerId, known.Id))
+            throw new InvalidOperationException("Email này đã có người dùng.");
     }
 
     private static UserDto MapToDto(User user) => new()

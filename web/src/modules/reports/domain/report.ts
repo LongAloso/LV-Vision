@@ -15,6 +15,9 @@ export function periodProblem(from: string, to: string): string {
   return '';
 }
 
+export const falseAlarmRate = ({ handled, falsePositive }: { handled: number; falsePositive: number }): string =>
+  handled ? `${Math.round(falsePositive / handled * 100)}%` : 'Chưa đủ dữ liệu';
+
 /** One bar a day up to three months, then one bar a week, so bars stay wide enough to read. */
 export function toBuckets(daily: { day: string; count: number }[]): Bucket[] {
   const size = daily.length > 92 ? 7 : 1;

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.security import decrypt_rtsp, encrypt_rtsp
 from app.infrastructure.db.models import Camera, now_utc
 from app.infrastructure.db.repositories import cameras, places
+from app.infrastructure.video_gateway import gateway
 from app.schemas import CameraPatch, CameraRead, CameraStatusUpdate, CameraWrite, Page
 
 
@@ -66,6 +67,7 @@ def patch_camera(db: Session, camera_id: str, body: CameraPatch) -> Camera:
 def delete_camera(db: Session, camera_id: str) -> None:
     cameras.remove(db, get_camera(db, camera_id))
     db.commit()
+    gateway.forget(camera_id)
 
 
 def internal_status(db: Session) -> dict:
@@ -80,12 +82,13 @@ def runtime(db: Session, camera_id: str) -> dict:
     return {
         "cameraId": camera.id, "cameraName": camera.name,
         "placeId": camera.place_id, "placeName": camera.place.name if camera.place else None,
-        "rtspUrl": decrypt_rtsp(camera.rtsp_url), "targetFps": camera.target_fps,
+        **gateway.addresses(camera.id, decrypt_rtsp(camera.rtsp_url)), "targetFps": camera.target_fps,
         "scenarios": [{
             "id": scenario.id, "behaviorCode": scenario.behavior_code,
             "behaviorVersion": scenario.behavior_version, "zoneId": scenario.zone_id,
             "zonePolygon": scenario.zone_polygon, "zoneMode": scenario.zone_mode,
-            "dwellSeconds": scenario.dwell_seconds,
+            "frameWidth": scenario.frame_width, "frameHeight": scenario.frame_height,
+            "dwellSeconds": scenario.dwell_seconds, "schedule": scenario.schedule,
             "detectorUrl": scenario.detector_url,
         } for scenario in active],
     }

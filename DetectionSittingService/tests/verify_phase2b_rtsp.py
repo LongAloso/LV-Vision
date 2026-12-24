@@ -21,6 +21,8 @@ from redis_fixture import clean_fixture_streams
 ROOT = Path(__file__).resolve().parents[2]
 BASE = os.getenv("LV_GATEWAY_URL", "http://localhost:8888").rstrip("/")
 KEY = os.getenv("SPC_INTERNAL_API_KEY", "development-only-internal-api-key")
+# The target is 5; lower it only where another detector shares the machine (scripts/test_stack.py).
+MIN_FPS = float(os.getenv("LV_TEST_MIN_FPS", "4.5"))
 RTSP_URL = os.getenv("LV_TEST_RTSP_URL", "rtsp://lv-rtsp-test:8554/seated")
 
 
@@ -117,7 +119,7 @@ def verify() -> None:
         time.sleep(12)
         _, steady_status = request("GET", f"/cameraservice/cameras/{camera_id}/status", token=token)
         assert steady_status and steady_status["fps"] > 0, steady_status
-        assert steady_status["fps"] >= 4.5, ("Below 5 fps development target", steady_status)
+        assert steady_status["fps"] >= MIN_FPS, ("Too few pictures analysed per second", MIN_FPS, steady_status)
         # Still seated: an episode is reported once, not every few seconds.
         episodes = [event["metrics"]["episodeId"] for event in sitting_events(camera_id)]
         assert len(episodes) == 1, ("Repeated sitting events", episodes)

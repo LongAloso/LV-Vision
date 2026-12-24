@@ -11,7 +11,7 @@ import httpx
 import numpy as np
 
 from app.application.detection_pipeline import publish_episode
-from app.application.scenario_runtime import active_scenarios, confirm_seconds, target_fps
+from app.application.scenario_runtime import active_scenarios, confirm_seconds, on_duty, target_fps, zone_on
 from app.core.config import settings
 from app.domain.episode import Episodes, Observation
 from app.domain.movement import Movements
@@ -24,6 +24,7 @@ from app.infrastructure.stream_probe import UNKNOWN, WRONG_CREDENTIALS, camera_p
 from app.streaming.buffer import FrameBuffer
 from app.streaming.latest_frame import Frame, FrameGrabber
 from app.streaming.preview import annotate_preview
+from app.streaming.scene import SceneWatch
 from app.streaming.status_reporter import StatusReporter
 
 
@@ -69,6 +70,7 @@ class StreamWorker:
         self.analyzed = 0
         self.connections = 0
         self.step_ms: dict[str, float] = {}
+        self.scene = SceneWatch()
 
     def start(self) -> None:
         self.status.start()
@@ -99,7 +101,7 @@ class StreamWorker:
         return {"framesReceived": received, "framesAnalyzed": self.analyzed,
                 "framesDropped": max(0, received - self.analyzed),
                 "reconnects": max(0, self.connections - 1), "stepMs": dict(self.step_ms),
-                "problem": self.problem,
+                "problem": self.problem, "blind": self.scene.blind,
                 "retryInSec": max(0, round(self.next_try_at - time.monotonic())) if self.problem else None}
 
     def update_status(self, fps: float, p50: float, p95: float, active: bool) -> None:
@@ -119,7 +121,7 @@ class StreamWorker:
         tries = 0
         while not self.stop_event.is_set():
             # Ask first: opening a camera that refuses the password would be a second wrong login.
-            problem = camera_problem(stream_url)
+            problem = camera_problem(self.runtime.get("probeUrl") or stream_url)
             if problem is None:
                 capture = cv2.VideoCapture(stream_url, cv2.CAP_FFMPEG,
                                            [cv2.CAP_PROP_N_THREADS, DECODER_THREADS])
@@ -158,9 +160,11 @@ class StreamWorker:
                         break
                     continue
                 self.connected = True
+                self.scene.update(frame.image, frame.read_at)
                 now = time.monotonic()
                 next_turn = max(next_turn + interval, now)
-                scenarios = self.scenarios  # may be replaced at any time by apply()
+                # self.scenarios may be replaced at any time by apply()
+                scenarios = [item for item in self.scenarios if on_duty(item, frame.read_at)]
                 if scenarios:
                     self._analyze(frame, scenarios)
                     durations.append((time.monotonic() - now) * 1000)
@@ -180,6 +184,7 @@ class StreamWorker:
             LOG.exception("Camera worker %s failed; reconnecting", self.camera_id)
         finally:
             self.connected = False
+            self.scene.reset()
             grabber.stop()
             self.received_before += grabber.received
             self.grabber = None
@@ -190,9 +195,10 @@ class StreamWorker:
         detections = self.detector.infer(frame.image, min_confidence=settings.track_keep_confidence)
         inferred = time.perf_counter()
         track_ids = self.tracker.update([(item.bbox, item.confidence) for item in detections], frame.read_at)
+        self._keep_memory_of_the_fallen(detections, track_ids)
         detections = [replace(item, movement=self.movements.update(
             track_id, item.posture if item.confidence >= MOVEMENT_CONFIDENCE else "UNKNOWN",
-            item.skeleton, tuple(item.bbox[2:]), frame.read_at)) for item, track_id in zip(detections, track_ids)]
+            item.skeleton, item.bbox, frame.read_at)) for item, track_id in zip(detections, track_ids)]
         lost = self._lost_after_fall(detections, track_ids, frame.read_at)
         self._process_scenarios(frame, detections, track_ids, scenarios, lost)
         judged = time.perf_counter()
@@ -206,9 +212,20 @@ class StreamWorker:
             ("inference", inferred - started), ("rules", judged - inferred),
             ("preview", time.perf_counter() - judged))}
 
+    def _keep_memory_of_the_fallen(self, detections: list[PoseDetection], track_ids: list[int | None]) -> None:
+        """The box of someone on the floor jumps in size, so the tracker may take them for someone new."""
+        for item, track_id in zip(detections, track_ids):
+            if track_id is None or track_id in self.fallen or item.posture != "LYING":
+                continue
+            old = max((key for key in self.fallen if key not in track_ids),
+                      key=lambda key: iou(self.fallen[key][0].bbox, item.bbox), default=None)
+            if old is not None and iou(self.fallen[old][0].bbox, item.bbox) > 0:
+                self.movements.renumber(old, track_id)
+                self.fallen[track_id] = self.fallen.pop(old)
+
     def _lost_after_fall(self, detections: list[PoseDetection], track_ids: list[int | None],
                          now: float) -> dict[int, PoseDetection]:
-        """People last seen down after a fall who are not in this frame, by person number."""
+        """People last seen down after a fall whom this frame does not show well, by person number."""
         for item, track_id in zip(detections, track_ids):
             if track_id is None or item.confidence < MOVEMENT_CONFIDENCE or item.posture == "UNKNOWN":
                 continue
@@ -221,7 +238,8 @@ class StreamWorker:
         self.fallen = {track_id: (item, seen_at) for track_id, (item, seen_at) in self.fallen.items()
                        if now - seen_at <= LOST_SECONDS
                        and (track_id in track_ids or not any(iou(item.bbox, box) > 0 for box in clear))}
-        return {track_id: item for track_id, (item, _) in self.fallen.items() if track_id not in track_ids}
+        sure = {track_id for item, track_id in zip(detections, track_ids) if item.confidence >= MOVEMENT_CONFIDENCE}
+        return {track_id: item for track_id, (item, _) in self.fallen.items() if track_id not in sure}
 
     def _process_scenarios(self, frame: Frame, seen: list[PoseDetection], seen_ids: list[int | None],
                            scenarios: list[dict], lost: dict[int, PoseDetection]) -> None:
@@ -231,11 +249,13 @@ class StreamWorker:
             rule = RULES[scenario["behaviorCode"]]
             detections, track_ids = seen, seen_ids
             if rule.counts_when_lost and lost:
-                detections, track_ids = [*seen, *lost.values()], [*seen_ids, *lost]
+                kept = [(item, track_id) for item, track_id in zip(seen, seen_ids) if track_id not in lost]
+                detections = [*(item for item, _ in kept), *lost.values()]
+                track_ids = [*(track_id for _, track_id in kept), *lost]
             episodes = self.episodes.setdefault(scenario["id"], Episodes(
                 repeat_seconds=settings.sitting_repeat_seconds))
             episodes.confirm_seconds = confirm_seconds(scenario)
-            polygon = [tuple(point) for point in scenario["zonePolygon"]]
+            polygon = zone_on(scenario, frame.image.shape[1], frame.image.shape[0])
             reports = episodes.update([Observation(
                 track_id, item.bbox,
                 rule.judge(item, polygon) if item.confidence >= rule.min_confidence else None,
@@ -259,7 +279,7 @@ class StreamWorker:
 
     def _update_preview(self, image: np.ndarray, detections: list[PoseDetection],
                         scenarios: list[dict]) -> None:
-        zones = [(RULES[scenario["behaviorCode"]], [tuple(point) for point in scenario["zonePolygon"]])
+        zones = [(RULES[scenario["behaviorCode"]], zone_on(scenario, image.shape[1], image.shape[0]))
                  for scenario in scenarios]
         flagged = [any(rule.judge(item, polygon) for rule, polygon in zones) for item in detections]
         annotated = annotate_preview(image, detections, flagged, [polygon for _, polygon in zones])

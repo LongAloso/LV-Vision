@@ -10,6 +10,7 @@ from app.domain.zone import Point, point_in_polygon
 
 class Person(Protocol):
     posture: str
+    confidence: float
     anchor: Point
     foot: Point
     movement: Movement
@@ -39,9 +40,19 @@ def _sitting(person: Person, polygon: Sequence[Point]) -> bool | None:
 SITTING = Rule("PERSON_SITTING", "POSTURE_STATE", "sitting", _sitting,
                lambda person: {"torsoAngleDeg": person.torso_angle_deg,
                                "hipKneeAngleDeg": person.hip_knee_angle_deg})
+# In the dark a thing in the room may look like a person to the model for hours, scored up to 0.6.
+# So whoever is not clearly a person must have moved at least once.
+CLEARLY_A_PERSON = 0.7
+
+
 # Position is where the feet touch the floor: someone outside may still overlap the zone on screen.
-RESTRICTED_AREA = Rule("RESTRICTED_AREA", "ZONE_DWELL", "area",
-                       lambda person, polygon: point_in_polygon(person.foot, polygon), lambda _: {})
+def _in_area(person: Person, polygon: Sequence[Point]) -> bool | None:
+    if not point_in_polygon(person.foot, polygon):
+        return False
+    return True if person.movement.moved or person.confidence >= CLEARLY_A_PERSON else None
+
+
+RESTRICTED_AREA = Rule("RESTRICTED_AREA", "ZONE_DWELL", "area", _in_area, lambda _: {})
 
 
 # On the floor the middle of the body decides: ankles of someone lying down say little.

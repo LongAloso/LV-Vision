@@ -5,6 +5,7 @@ import { http } from '../core/api/http';
 import type { Notification } from '../core/api/types';
 import { toastError } from '../core/feedback';
 import { severityLabel, timeAgo } from '../core/labels';
+import { bellOn, toggleBell } from '../core/sound';
 import { liveNotification } from '../core/websocket/live';
 import StateBlock from '../ui/StateBlock.vue';
 
@@ -57,6 +58,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside));
         <span class="dot" :class="severityLabel(item.severity).tone" />
         <span><strong>{{ item.title }}</strong><small>{{ severityLabel(item.severity).text }}, {{ timeAgo(item.createdAt).toLowerCase() }}<span v-if="!item.isRead">, chưa đọc</span></small></span>
       </button>
+      <footer><span>Chuông khi có cảnh báo nghiêm trọng</span><button type="button" class="link" :aria-pressed="bellOn" @click="toggleBell"><i class="pi" :class="bellOn ? 'pi-volume-up' : 'pi-volume-off'" aria-hidden="true" /> {{ bellOn ? 'Đang bật' : 'Đang tắt' }}</button></footer>
     </div>
   </div>
 </template>
@@ -67,6 +69,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside));
 .icon-btn { position: relative; }
 .panel { position: absolute; right: 0; top: 48px; z-index: 40; width: 370px; max-height: min(540px, 75dvh); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+footer { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; background: var(--surface); border-top: 1px solid var(--line); font-size: .88rem; }
 .item { display: flex; gap: 12px; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
 .item:last-child { border-bottom: 0; }
 .item:hover { background: var(--surface-hover); }

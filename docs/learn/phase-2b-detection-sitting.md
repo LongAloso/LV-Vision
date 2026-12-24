@@ -16,7 +16,7 @@ Một camera có kịch bản `PERSON_SITTING` với polygon lối đi. Worker l
 
 Mỗi vùng có thể đặt số giây riêng trên web; bỏ trống thì dùng `SITTING_CONFIRM_SECONDS`. Mốc nhắc lại là `SITTING_REPEAT_SECONDS`.
 
-**Hành vi thứ hai, `RESTRICTED_AREA` (vào vùng cấm),** dùng chung mọi quy tắc về lượt ở trên, chỉ khác điều kiện: có người trong vùng, tư thế nào cũng tính, mặc định đủ 3 giây thì báo. Vị trí người là chỗ chân chạm sàn (trung bình hai cổ chân; không thấy cổ chân thì lấy giữa cạnh dưới khung người), nên người đứng ngoài mà thân trên che lên vùng thì không bị báo. Hành vi ngồi vẫn xét điểm hông. `POST /detect` chỉ có một ảnh nên không áp dụng lượt ngồi: `publish=true` phát event ngay.
+**Hành vi thứ hai, `RESTRICTED_AREA` (vào vùng cấm),** dùng chung mọi quy tắc về lượt ở trên, chỉ khác điều kiện: có người trong vùng, tư thế nào cũng tính, mặc định đủ 3 giây thì báo. Vị trí người là chỗ chân chạm sàn (trung bình hai cổ chân; không thấy cổ chân thì lấy giữa cạnh dưới khung người), nên người đứng ngoài mà thân trên che lên vùng thì không bị báo. Người đó còn phải **từng di chuyển** (ít nhất 1/4 chiều dài khung người) hoặc có độ chắc chắn từ 0,7, vì ban đêm AI có thể nhận nhầm một đồ vật đứng yên là người. Hành vi ngồi vẫn xét điểm hông. `POST /detect` chỉ có một ảnh nên không áp dụng lượt ngồi: `publish=true` phát event ngay.
 
 **`FALL` (bị ngã) và `LYING_MOTIONLESS` (nằm bất động), đang thử nghiệm.** Vị trí xét theo điểm hông.
 

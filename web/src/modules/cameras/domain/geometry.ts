@@ -1,4 +1,11 @@
 export type Point = [number, number];
+export interface Size { width: number; height: number }
+
+/** Move points to a picture of another size: the camera may have another resolution than when they were drawn. */
+export function toPicture(points: Point[], drawnOn: Size | null, picture: Size): Point[] {
+  if (!drawnOn?.width || !picture.width || (drawnOn.width === picture.width && drawnOn.height === picture.height)) return points;
+  return points.map(([x, y]) => [Math.round(x * picture.width / drawnOn.width), Math.round(y * picture.height / drawnOn.height)]);
+}
 
 export function polygonArea(points: Point[]): number {
   return Math.abs(points.reduce((sum, [x, y], index) => {

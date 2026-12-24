@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router';
 import { session } from '../core/auth/session';
 
 const route = useRoute();
-defineEmits<{ signOut: [] }>();
+defineEmits<{ signOut: []; changePassword: [] }>();
 const root = ref<HTMLElement | null>(null); const open = ref(false);
 const name = computed(() => session.user?.fullName || session.user?.userName || 'Người dùng');
 const account = computed(() => session.user?.userName || '');
@@ -22,7 +22,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside));
       <span class="names"><strong>{{ name }}</strong><small v-if="account && account !== name">{{ account }}</small></span>
       <i class="pi pi-chevron-down" aria-hidden="true" />
     </button>
-    <div v-if="open" class="panel"><button type="button" @click="$emit('signOut')"><i class="pi pi-sign-out" aria-hidden="true" />Đăng xuất</button></div>
+    <div v-if="open" class="panel"><button type="button" @click="open = false; $emit('changePassword')"><i class="pi pi-key" aria-hidden="true" />Đổi mật khẩu</button><button type="button" @click="$emit('signOut')"><i class="pi pi-sign-out" aria-hidden="true" />Đăng xuất</button></div>
   </div>
 </template>
 

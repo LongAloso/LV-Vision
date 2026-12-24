@@ -1,0 +1,22 @@
+# Cổng video (tùy chọn, tắt sẵn): giữ một kết nối duy nhất tới mỗi camera rồi chia hình cho nơi cần.
+# CameraService khai báo camera qua API; khởi động lại thì nó khai báo lại, nên file này không có camera nào.
+# Mật khẩu lấy từ biến môi trường trong docker-compose.dev.yml.
+logLevel: info
+api: yes
+apiAddress: :9997
+rtspTransports: [tcp]
+rtmp: no
+hls: no
+webrtc: no
+moq: no
+srt: no
+authInternalUsers:
+  - user: viewer
+    pass: ""
+    permissions: [{action: read}]
+  - user: admin
+    pass: ""
+    permissions: [{action: api}]
+pathDefaults:
+  rtspTransport: tcp
+paths: {}

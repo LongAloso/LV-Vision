@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fromJson, fromRows, toRows } from '../src/modules/behavior/domain/parameters.ts';
-import { lastDays, periodProblem, scaleTop, toBuckets } from '../src/modules/reports/domain/report.ts';
+import { falseAlarmRate, lastDays, periodProblem, scaleTop, toBuckets } from '../src/modules/reports/domain/report.ts';
 
 test('a new report day starts at midnight in Vietnam', () => {
   assert.deepEqual(lastDays(1, new Date('2026-12-22T16:59:59Z')), { from: '2026-12-22', to: '2026-12-22' });
@@ -14,6 +14,12 @@ test('periods refuse what the server refuses', () => {
   assert.notEqual(periodProblem('2026-01-01', '2027-01-02'), '');
   assert.notEqual(periodProblem('2026-02-01', '2026-01-01'), '');
   assert.notEqual(periodProblem('', '2026-01-01'), '');
+});
+
+test('a false alarm rate needs finished alerts', () => {
+  assert.equal(falseAlarmRate({ handled: 3, falsePositive: 1 }), '33%');
+  assert.equal(falseAlarmRate({ handled: 5, falsePositive: 0 }), '0%');
+  assert.equal(falseAlarmRate({ handled: 0, falsePositive: 0 }), 'Chưa đủ dữ liệu');
 });
 
 test('buckets keep every alert', () => {

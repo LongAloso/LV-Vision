@@ -92,6 +92,27 @@ class FallTests(unittest.TestCase):
         self.assertEqual([13.6], self.play(FALL, lambda t: falling(t, confidence=.25)))
         self.assertEqual([], self.play(FALL, lambda t: falling(t, confidence=.18)))
 
+    def test_a_picture_too_faint_to_judge_after_the_fall_still_counts(self):
+        self.assertEqual([13.6], self.play(FALL, lambda t: falling(t, confidence=.9 if t < 11.4 else .17)))
+        self.assertEqual(.9, self.events[0].confidence)  # reported with the last clear picture
+
+    def test_a_helper_does_not_take_over_the_fall(self):
+        # Someone stands in front for a moment; the person on the floor is then seen again.
+        self.assertEqual([13.6], self.play(FALL, lambda t: person("OTHER", 240, x=300) if 11.4 <= t < 11.8 else falling(t)))
+
+    def test_a_new_number_on_the_floor_is_the_person_who_fell(self):
+        # The box shrinks to the head and shoulders, then jumps back to the whole body.
+        def person_at(t):
+            found = falling(t)
+            box = [170, 370, 85, 40] if 11 <= t < 11.4 else [170, 370, 42, 36] if 11.4 <= t < 11.8 else found.bbox
+            return PoseDetection(box, found.skeleton, .9, found.posture, False, None, 0, 180, found.anchor)
+        # Counting starts over with the new number, so this comes a second late.
+        self.assertEqual([14.8], self.play(FALL, person_at))
+
+    def test_someone_else_lying_elsewhere_did_not_fall(self):
+        self.assertEqual([13.6], self.play(FALL, lambda t: falling(t) if t < 11.4 else lying(x=20) if t < 12 else
+                                           person("LYING", 390, x=400)))
+
     def test_losing_sight_of_someone_who_fell_still_alerts(self):
         self.assertEqual([13.6], self.play(FALL, lambda t: falling(t) if t < 11.4 else None))
         self.assertEqual("LYING", self.events[0].posture)

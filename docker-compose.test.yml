@@ -1,0 +1,113 @@
+# Bộ thử riêng: cùng code, nhưng dữ liệu, tài khoản, mạng và cổng riêng. Đừng gọi trực tiếp, dùng:
+#   python scripts/test_stack.py up | verify | down
+# Chạy trên các image đã build của bản dev, chồng lên docker-compose.dev.yml với tên dự án lv-test.
+services:
+  postgres:
+    container_name: lv-postgres-test
+    restart: "no"
+    ports: !override []
+
+  redis:
+    container_name: lv-redis-test
+    restart: "no"
+    ports: !override []
+
+  rabbitmq:
+    container_name: lv-rabbitmq-test
+    # Trên ổ dữ liệu mới, lệnh kiểm tra sức khỏe (chạy bằng root) có thể tạo file khóa trước và làm RabbitMQ không đọc được.
+    user: rabbitmq
+    restart: "no"
+    ports: !override []
+
+  sqlserver:
+    container_name: lv-sqlserver-test
+    restart: "no"
+    ports: !override []
+    environment:
+      MSSQL_MEMORY_LIMIT_MB: "1024"
+
+  identityservice:
+    container_name: lv-identity-test
+    restart: "no"
+    image: lv-vision-identityservice:latest
+    pull_policy: never
+
+  apigateway:
+    container_name: lv-apigateway-test
+    restart: "no"
+    image: lv-vision-apigateway:latest
+    pull_policy: never
+    ports: !override ["127.0.0.1:28888:8888"]
+
+  camera-service:
+    container_name: lv-camera-test
+    restart: "no"
+    image: lv-vision-camera-service:latest
+    pull_policy: never
+
+  detection-sitting:
+    container_name: lv-detection-sitting-test
+    restart: "no"
+    image: lv-vision-detection-sitting:latest
+    pull_policy: never
+
+  alert-service:
+    container_name: lv-alert-test
+    restart: "no"
+    image: lv-vision-alert-service:latest
+    pull_policy: never
+
+  notification-service:
+    container_name: lv-notification-test
+    restart: "no"
+    image: lv-vision-notification-service:latest
+    pull_policy: never
+
+  report-service:
+    container_name: lv-report-test
+    restart: "no"
+    image: lv-vision-report-service:latest
+    pull_policy: never
+
+  system-service:
+    container_name: lv-system-test
+    restart: "no"
+    image: lv-vision-system-service:latest
+    pull_policy: never
+
+  web:
+    container_name: lv-web-test
+    restart: "no"
+    image: lv-vision-web:latest
+    pull_policy: never
+    ports: !override ["127.0.0.1:23000:3000"]
+
+  video-gateway:
+    container_name: lv-video-gateway-test
+    restart: "no"
+    image: bluenviron/mediamtx:latest
+    pull_policy: never
+
+  # Camera giả: phát lặp một ảnh có người ngồi.
+  rtsp-test:
+    image: bluenviron/mediamtx:latest
+    pull_policy: never
+    container_name: lv-rtsp-test
+    environment:
+      MTX_RTSPTRANSPORTS: tcp
+
+  rtsp-test-video:
+    image: linuxserver/ffmpeg:latest
+    pull_policy: never
+    container_name: lv-rtsp-video-test
+    entrypoint: ["ffmpeg", "-v", "warning", "-re", "-loop", "1", "-framerate", "10", "-i", "/input.png", "-vf", "scale=720:-2",
+                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "10",
+                 "-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://lv-rtsp-test:8554/seated"]
+    volumes:
+      - ./DetectionSittingService/tests/fixtures/seated-worker.png:/input.png:ro
+    restart: on-failure
+    depends_on: [rtsp-test]
+
+networks:
+  default:
+    name: lv-vision-test

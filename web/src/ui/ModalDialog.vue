@@ -21,7 +21,7 @@ onMounted(() => element.value?.showModal());
 </template>
 
 <style scoped>
-.dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px #0006; }
+.dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px #0006; }
 .dialog.wide { width: min(860px, calc(100vw - 32px)); }
 .dialog::backdrop { background: #0a1210a8; }
 .sheet { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }

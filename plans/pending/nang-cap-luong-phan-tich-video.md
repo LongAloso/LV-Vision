@@ -1,6 +1,6 @@
 # Kế hoạch nâng cấp luồng phân tích video
 
-- **Trạng thái:** xong Giai đoạn 1; chặng A, B, C xong ngày 2026-12-23, đã thử với camera giả và camera thật. Còn chờ chạy test trên GitHub
+- **Trạng thái:** xong Giai đoạn 1; chặng A, B, C xong ngày 2026-12-23, đã thử với camera giả và camera thật. Bước 3.1, 3.2, 5.1 xong ngày 2026-12-24; cổng video đang để tắt
 - **Ngày lập:** 2026-12-23
 - **Ticket:** chưa có
 - **Tham khảo:** tài liệu "Kiến trúc biên QOVA" (cập nhật 29/10/2026), [ROADMAP](../../docs/ROADMAP.md), [API-CONTRACT](../../docs/API-CONTRACT.md)
@@ -19,12 +19,27 @@
 | Bước | Kết quả |
 |---|---|
 | A1 | Xong. Thêm 3 vùng khi camera giả đang chạy: `reconnects` vẫn 0, người đang ngồi không bị báo lại |
-| A2 | Đã viết và diễn tập từng phần tại máy. **Chưa chạy trên GitHub** vì chưa push |
+| A2 | Xong, đã chạy đạt trên GitHub |
 | B1 | Xong. 20 sự kiện trên 7 đoạn quay giống hệt trước khi tách |
 | B2, B3, B4 | Xong. Phát `ngoi-01` (giây 240–300) qua RTSP: đúng 4 cảnh báo như tính trước, vùng "đi ngang" không báo. Camera thật lúc 22:32: báo sau 3,0 giây, đi ra rồi vào lại thì báo lần mới, thêm vùng không làm camera nối lại |
 | C | Xong, chuyển sang OpenVINO kèm `OMP_WAIT_POLICY=PASSIVE`. Khung xương và cảnh báo giống hệt bản cũ trên 1.843 khung hình |
 
-Tải CPU (100% = một nhân, máy có 16):
+Trong các bảng dưới, 100% = một nhân, máy có 16; riêng cột "Cả máy" là phần trăm của cả 16 nhân.
+
+Máy này chịu được mấy camera (đo 2026-12-24, thêm vào camera thật đang chạy 10 hình/giây):
+
+| Camera thêm | Phân tích được mỗi camera | Cả máy |
+|---|---|---|
+| 1 camera, 5 hình/giây | 5,0 | 48% |
+| 2 camera, 5 hình/giây | 4,9 | 59% |
+| 3 camera, 5 hình/giây | khoảng 3,5 | 68% |
+| 4 camera, 5 hình/giây | 3,0 | 65% |
+| 1 camera, 10 hình/giây | 6,9 | 40% |
+| 2 camera, 10 hình/giây | 5,6–5,9 | 63% |
+
+Tổng cộng khoảng 20–22 hình mỗi giây, bị chặn ở chỗ AI xử lý từng hình một chứ không phải CPU. Nên dùng: 2 camera ở 10 hình/giây, hoặc 4 camera ở 5 hình/giây.
+
+Tải CPU trước và sau khi đổi sang OpenVINO:
 
 | Phép đo | Trước | Sau |
 |---|---|---|
@@ -324,12 +339,15 @@ Tài liệu MediaMTX xác nhận có ghi hình, tự xóa bản ghi, tải clip 
 
 Một điểm không đạt thì dừng và xem lại Giai đoạn 3. Blocked by: 1.5
 
+**Kết quả ngày 2026-12-24 (MediaMTX 1.21.2, camera giả): đạt cả bốn.** 3 người xem dùng chung 1 kết nối; thêm, sửa, xóa qua API được; cắt được clip 2, 5, 10 giây từ đoạn đang ghi dở trong 1,4–2,1 giây; video không bị nén lại. Cổng dùng 7% một nhân và 29 MB. Camera thêm qua API không được nhớ khi cổng khởi động lại, nên CameraService khai báo lại (mỗi 10 giây).
+
 #### 3.2 CameraService quản lý cổng video (M)
 - CameraService đưa danh sách camera vào cổng và trả địa chỉ của cổng trong `/runtime`. Detector không phải đổi code và không còn nhận mật khẩu camera.
 - Biến `VIDEO_GATEWAY_URL` để trống thì quay về cách cũ.
 - File: CameraService `infrastructure/video_gateway.py` (mới), `services/camera_service.py`, `core/config.py`, `main.py`; `docker-compose.dev.yml`
 - Kiểm tra: `verify_phase2a.py` và `verify_phase2b_rtsp.py`
 - Blocked by: 2.2, 3.1
+- **Đã viết ngày 2026-12-24, đang tắt.** Khác dự tính ở một điểm: detector vẫn nhận địa chỉ camera thật (`probeUrl`) để thử trước khi xem qua cổng. Không có bước này thì web không nói được "sai mật khẩu", và cổng có thể thử sai liên tục làm camera tự khóa.
 
 #### 3.3 Cắt clip từ bản ghi (M)
 - Giữ bản ghi 1 giờ. Ước tính khoảng 1,8 GB mỗi camera nếu luồng 4 Mbit/s. Clip mượt theo fps gốc và không mất khi detector khởi động lại.
@@ -385,7 +403,7 @@ Một điểm không đạt thì dừng và xem lại Giai đoạn 3. Blocked by
 
 **Đạt khi:** rút mạng máy chủ 10 phút, Jetson vẫn giám sát và gửi bù đủ cảnh báo khi có mạng lại.
 
-#### 5.1 Vùng không phụ thuộc độ phân giải (M)
+#### 5.1 Vùng không phụ thuộc độ phân giải (M). Xong ngày 2026-12-24
 - Lưu thêm kích thước ảnh lúc vẽ vùng; detector tự quy đổi. Vùng cũ chưa có kích thước vẫn chạy như hiện nay.
 - File: CameraService `db/models.py`, `db/bootstrap.py`, `schemas/scenario.py`; `domain/zone.py`; `ScenarioManager.vue`
 - Blocked by: không

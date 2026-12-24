@@ -16,12 +16,19 @@ export function canOpen(permission?: string): boolean {
   return !permission || can(permission) || can(permission.replace('.Read', '.Manage'));
 }
 
-export async function login(name: string, password: string): Promise<void> {
+/**
+ * Signs in. With a first or expired password (90 days) the server accepts nothing but a new one: then
+ * nobody is signed in yet and the answer is a token that is only good for changing the password.
+ */
+export async function login(name: string, password: string): Promise<string> {
   const { data } = await http.post('/identityservice/api/auth/login',
     { userNameOrEmail: name, password });
-  session.token = data.accessToken || data.token;
-  sessionStorage.setItem(tokenKey, session.token);
+  const token = data.accessToken || data.token;
+  if (data.mustChangePassword) return token;
+  session.token = token;
+  sessionStorage.setItem(tokenKey, token);
   await loadUser();
+  return '';
 }
 
 export async function loadUser(): Promise<User | null> {

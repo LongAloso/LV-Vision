@@ -105,7 +105,7 @@ Mỗi dòng 30 khung hình. "Thấy" là AI chắc chắn từ 0,25 trở lên. 
 | N1 | Công cụ ghi hình đã thử xong; video tự quay để sau |
 | N2 | Xong, chọn mô hình `yolo11s-pose` ở cỡ ảnh 416 (chi tiết ở mục Kết quả) |
 | N3 | Đã viết và có test. Qua camera giả báo đúng sau 30 giây, nhưng đó là hình đứng yên. **Chưa thử với người nằm im thật** |
-| N4 | Đã viết và có test. Người chưa từng gặp: 83%, **thấp hơn mức 90%** |
+| N4 | Đã viết và có test. Đo lại đúng 10 hình/giây như camera thật, người chưa từng gặp: 24/29 (83%), **thấp hơn mức 90%**. Xem "Bổ sung ngày 2026-12-24" |
 | N5 | Xong: danh mục (mức Nghiêm trọng), màn hình vẽ vùng, mô hình mới. Camera thật chưa có vùng nào cho hai hành vi này |
 | N6 | Đã thử qua camera giả. Còn thử tại phòng |
 
@@ -122,6 +122,18 @@ Bộ video: GMDCSA-24, Ekram Alam và cộng sự, CC BY 4.0, https://doi.org/10
 - Ngã lên giường chỉ bắt được 4/11. Chấp nhận được, vì vùng giám sát là mặt sàn.
 - Không chỉnh luật theo người 3 và 4. Muốn chỉnh tiếp phải có người khác để kiểm tra.
 - Góc quay và phòng khác nơi lắp camera thật, nên các con số này chưa nói được độ chính xác tại phòng.
+
+### Bổ sung ngày 2026-12-24 (việc D1)
+
+Bảng trên đo ở 5 hình/giây. Camera thật chạy 10 hình/giây, và ở tốc độ đó luật cũ bắt ít hơn. Đã sửa để hệ thống không quên người ngã khi bị mất dấu rồi thấy lại dưới số khác:
+
+| Ngã xuống sàn, 10 hình/giây | Trước | Sau |
+|---|---|---|
+| Người 1, 2 (dùng để chỉnh) | 35/39 | 39/39 |
+| Người 3, 4 (chỉ chạy để kiểm tra) | 23/29 | 24/29 |
+| Báo nhầm, cả bốn người | 1/81 | 1/81 |
+
+Lần báo nhầm là một người nằm sấp trên giường. Bảy đoạn quay tại phòng: 0 báo nhầm. Lần ngã thứ hai trong đoạn thử qua camera giả nay **có** cảnh báo.
 
 Thử qua camera giả, cả hệ thống, 86 giây: cúi người và tập tay, đang ngồi thì nằm xuống sàn, ngã rồi rời khung hình, ngã rồi nằm lại. Ra đúng 2 cảnh báo: một "bị ngã" sau 3,0 giây, một "nằm bất động" sau 30,2 giây; có đủ ảnh, clip và thông báo. **Lần ngã thứ hai không có cảnh báo "bị ngã"**, chỉ được báo nhờ luật nằm bất động. Chạy lại đúng video đó với 10 cách lấy hình (5, 8 và 12 hình/giây) thì 7 cách báo đủ, 3 cách bỏ sót: kết quả còn tùy AI lấy trúng hình nào. Các tỉ lệ ở bảng trên đo ở 5 hình/giây với một cách lấy hình; đang đo lại ở 10 hình/giây.
 

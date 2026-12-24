@@ -77,7 +77,7 @@ public class RolesController : ControllerBase
         var reauth = await RequireReauthAsync(reauthPassword, ct);
         if (reauth is not null) return reauth;
 
-        var updated = await _roleService.UpdateAsync(id, request, ct);
+        var updated = await _roleService.UpdateAsync(id, request, User.FindFirstValue("uid"), ct);
         if (updated is null) return NotFound();
         await PublishAuditAsync("identity.role_updated", "Role updated.", "Role", id, ct,
             new Dictionary<string, object> { ["roleName"] = updated.Name });
@@ -94,7 +94,7 @@ public class RolesController : ControllerBase
         var reauth = await RequireReauthAsync(reauthPassword, ct);
         if (reauth is not null) return reauth;
 
-        var ok = await _roleService.DeleteAsync(id, ct);
+        var ok = await _roleService.DeleteAsync(id, User.FindFirstValue("uid"), ct);
         if (!ok) return NotFound();
         await PublishAuditAsync("identity.role_deleted", "Role deleted.", "Role", id, ct, level: "Warning");
         return NoContent();

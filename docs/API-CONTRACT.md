@@ -27,7 +27,8 @@
 
 - Web đăng nhập qua Gateway `:8888/identityservice/api/auth/login` để lấy JWT; Gateway chuyển tới IdentityService C# :5000 trong mạng Docker.
 - Mọi request tới service Python phải kèm header `Authorization: Bearer <jwt>`.
-- Service Python tự kiểm chữ ký JWT bằng **chung 1 `LV_JWT_KEY`** (xem `.env.example`). JWT Identity hiện không chứa danh sách quyền và có quy tắc phiên đăng nhập duy nhất; để quyết định `Camera.Read`/`Camera.Manage`, camera-service còn gọi IdentityService nội bộ `/api/auth/me` bằng chính Bearer token. Chỉ kiểm chữ ký JWT sẽ không đủ để áp quyền hiện hành.
+- Service Python tự kiểm chữ ký JWT bằng **chung 1 `LV_JWT_KEY`** (xem `.env.example`). JWT Identity hiện không chứa danh sách quyền, và có thể bật quy tắc mỗi tài khoản một phiên (`SingleClientLoginEnabled`, đang tắt); để quyết định `Camera.Read`/`Camera.Manage`, camera-service còn gọi IdentityService nội bộ `/api/auth/me` bằng chính Bearer token. Chỉ kiểm chữ ký JWT sẽ không đủ để áp quyền hiện hành.
+- Tài khoản và vai trò: `/identityservice/api/users`, `/identityservice/api/roles`. Thêm, sửa, xóa phải kèm header `X-Reauth-Password` là mật khẩu của người đang thao tác (sai trả 401 với `code` bắt đầu bằng `reauth`, phiên vẫn còn). Không ai tự khóa, tự xóa hay tự bỏ quyền quản lý tài khoản của mình; vai trò `Admin` không sửa hay xóa được (409). Khóa hoặc đặt lại mật khẩu của người khác thì phiên của họ kết thúc.
 - Service gọi nhau (nội bộ) kèm thêm `X-Internal-Key: <SPC_INTERNAL_API_KEY>`.
 
 ### 1.3 WebSocket (đường dây nóng)
@@ -131,7 +132,8 @@ camera-service :5101
   PATCH  /api/cameras/{id}          # sửa từng trường, bỏ rtspUrl để giữ URL cũ
   DELETE /api/cameras/{id}
   GET    /api/cameras/{id}/status
-  GET    /api/cameras/{id}/runtime      # nội bộ, X-Internal-Key; trả RTSP + scenario đang bật
+  GET    /api/cameras/{id}/runtime      # nội bộ, X-Internal-Key; trả RTSP + scenario đang bật;
+                                        # probeUrl (khi đi qua cổng video): địa chỉ camera thật để thử trước
   PUT    /api/cameras/{id}/status       # worker gửi FPS/p50/p95 với X-Internal-Key
   POST   /api/cameras/{id}/reset-reference
   GET    /api/scenarios | POST /api/scenarios
@@ -150,7 +152,8 @@ detection-sitting :8001 (mẫu cho mọi detector)
   GET    /streams             # mỗi camera: running, connected, bufferedFrames, framesReceived, framesAnalyzed,
                               # framesDropped, reconnects, stepMs { inference, rules, preview },
                               # problem: null | wrong_credentials | wrong_path | unreachable | unknown,
-                              # retryInSec: số giây tới lần thử sau, null khi không có lỗi
+                              # retryInSec: số giây tới lần thử sau, null khi không có lỗi,
+                              # blind: true khi vẫn có hình nhưng hình không có chi tiết nào suốt 10 giây (bị che, tối đen)
 
 alert-service :5102
   GET    /health
@@ -193,10 +196,10 @@ Các đường dưới đây đi qua Gateway `:8888`, dùng Bearer JWT trừ `/h
 | system-service | `GET /systemservice/system/health` | Sức khỏe service, tài nguyên, camera, worker, hàng đợi và dung lượng. |
 | alert-service | `GET /alertservice/remediations?page=&pageSize=` | Danh sách hành động khắc phục. |
 
-`camera-service` mã hóa `rtsp_url` khi lưu PostgreSQL. Chỉ `/cameraservice/cameras/{id}/runtime` với `X-Internal-Key` trả URL đã giải mã cho worker; API camera công khai không trả credential. Trong system health, `cleanupEnabled` cho biết detector có tự xóa ảnh, clip quá `retentionDays` (30) ngày không; `expiredFiles` và `expiredBytes` là phần quá hạn còn trên ổ đĩa, `null` khi chưa có báo cáo dọn.
+`camera-service` mã hóa `rtsp_url` khi lưu PostgreSQL. Chỉ `/cameraservice/cameras/{id}/runtime` với `X-Internal-Key` trả URL đã giải mã cho worker; API camera công khai không trả credential. Khi bật cổng video cho camera, `rtspUrl` là địa chỉ của cổng còn `probeUrl` là địa chỉ camera thật: worker thử `probeUrl` trước để biết đúng lý do lỗi (sai mật khẩu, không tìm thấy). Cổng không trả lời thì `rtspUrl` là camera thật như khi không có cổng. Trong system health, `cleanupEnabled` cho biết detector có tự xóa ảnh, clip quá `retentionDays` (30) ngày không; `expiredFiles` và `expiredBytes` là phần quá hạn còn trên ổ đĩa, `null` khi chưa có báo cáo dọn.
 
-Camera mới không tự tạo scenario. Một camera có thể có nhiều scenario/vùng và có thể chạy worker chỉ để cung cấp preview trước khi chọn hành vi; khi đó worker không suy luận. `GET /api/scenarios/detectors` công bố `PERSON_SITTING` (người ngồi, xét điểm hông) và `RESTRICTED_AREA` (vào vùng cấm, xét chỗ chân chạm sàn), với `zoneMode=ANY`; gửi `ALL` trả 422 vì pipeline chưa hỗ trợ. `dwellSeconds` là số giây vi phạm trước khi báo, từ 1 đến 600; bỏ trống thì dùng mặc định của hành vi (ngồi 10, vùng cấm 3). Bật scenario với mã hành vi chưa có detector cũng trả 422; vẫn có thể lưu hoặc tắt một vùng ở trạng thái `enabled=false` khi detector được tháo ra. Khi thêm một detector ở phase sau, cần có cả worker RTSP và pipeline sự kiện thực sự trước khi công bố capability cho UI.
+Camera mới không tự tạo scenario. Một camera có thể có nhiều scenario/vùng và có thể chạy worker chỉ để cung cấp preview trước khi chọn hành vi; khi đó worker không suy luận. `GET /api/scenarios/detectors` công bố `PERSON_SITTING` (người ngồi, xét điểm hông), `RESTRICTED_AREA` (vào vùng cấm, xét chỗ chân chạm sàn), `FALL` (người bị ngã) và `LYING_MOTIONLESS` (nằm bất động), với `zoneMode=ANY`; gửi `ALL` trả 422 vì pipeline chưa hỗ trợ. `dwellSeconds` là số giây vi phạm trước khi báo, từ 1 đến 600; bỏ trống thì dùng mặc định của hành vi (ngồi 10, vùng cấm 3, ngã 3, nằm bất động 30). `frameWidth` và `frameHeight` là kích thước hình lúc vẽ vùng: khi camera đổi độ phân giải, detector và web tự co giãn vùng theo; gửi thì phải gửi cả hai, `null` với vùng vẽ trước khi có hai trường này (giữ nguyên tọa độ). `schedule` là giờ giám sát theo giờ Việt Nam, dạng `{"days": [1..7], "start": "22:00", "end": "06:00"}` với 1 là thứ Hai; `null` là suốt ngày đêm. `end` sớm hơn `start` nghĩa là tới sáng hôm sau và tính cho ngày bắt đầu; hai giờ bằng nhau là đủ 24 giờ. Ngoài giờ detector không xét vùng đó nhưng vẫn giữ kết nối camera. Bật scenario với mã hành vi chưa có detector cũng trả 422; vẫn có thể lưu hoặc tắt một vùng ở trạng thái `enabled=false` khi detector được tháo ra. Khi thêm một detector ở phase sau, cần có cả worker RTSP và pipeline sự kiện thực sự trước khi công bố capability cho UI.
 
 ## Phase 3 API báo cáo (đang triển khai)
 
-`GET /reportservice/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD&cameraId=&behaviorCode=&severity=` trả `total`, `open`, `critical`, `falsePositive`, `daily`, `bySeverity`, `byStatus`, `byBehavior`, `byCamera`. Ngày tính theo **giờ Việt Nam** (`timezone` là `Asia/Ho_Chi_Minh`), hai đầu ngày đều bao gồm; mặc định 30 ngày gần nhất, tối đa 366 ngày. `GET /reportservice/statistics/export` nhận cùng bộ lọc và tải `.xlsx` tối đa 10.000 dòng. Cả hai yêu cầu Bearer JWT còn hiệu lực và `Alert.Read` hoặc `Alert.Manage`. Dữ liệu lấy trực tiếp, chỉ đọc, từ `alert.alerts`; FaceID chưa có nguồn sự kiện/model nên không trộn vào cảnh báo hay trả lịch sử giả.
+`GET /reportservice/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD&cameraId=&behaviorCode=&severity=` trả `total`, `open`, `critical`, `handled`, `falsePositive`, `daily`, `bySeverity`, `byStatus`, `byBehavior`, `byCamera`. `handled` là số cảnh báo đã có kết luận (`CLOSED` hoặc `FALSE_POSITIVE`); tỉ lệ báo nhầm là `falsePositive / handled`, mỗi dòng của `byBehavior` và `byCamera` cũng có hai số này. File Excel có thêm trang "Báo nhầm". Ngày tính theo **giờ Việt Nam** (`timezone` là `Asia/Ho_Chi_Minh`), hai đầu ngày đều bao gồm; mặc định 30 ngày gần nhất, tối đa 366 ngày. `GET /reportservice/statistics/export` nhận cùng bộ lọc và tải `.xlsx` tối đa 10.000 dòng. Cả hai yêu cầu Bearer JWT còn hiệu lực và `Alert.Read` hoặc `Alert.Manage`. Dữ liệu lấy trực tiếp, chỉ đọc, từ `alert.alerts`; FaceID chưa có nguồn sự kiện/model nên không trộn vào cảnh báo hay trả lịch sử giả.

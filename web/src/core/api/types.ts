@@ -1,3 +1,5 @@
+import type { Schedule } from '../schedule';
+
 export interface Page<T> { items: T[]; page: number; pageSize: number; total: number }
 export interface Camera {
   id: string; name: string; placeId: string | null; placeName?: string | null;
@@ -8,8 +10,12 @@ export interface Place { id: string; name: string; floor: string | null; descrip
 export interface Scenario {
   id: string; cameraId: string; behaviorCode: string; behaviorVersion: string;
   zoneId: string; zonePolygon: number[][]; zoneMode: 'ANY' | 'ALL';
+  /** Size of the picture the zone was drawn on; null for zones from before this was kept. */
+  frameWidth: number | null; frameHeight: number | null;
   /** Seconds before an alert; null uses the behaviour's default. */
   dwellSeconds: number | null;
+  /** Hours the zone is watched; null is day and night. */
+  schedule: Schedule | null;
   detectorUrl: string; enabled: boolean;
 }
 export interface DetectorCapability { behaviorCode: string; detectorUrl: string }
@@ -39,9 +45,11 @@ export interface Health {
 export interface ReportSummary {
   from: string; to: string; timezone: 'Asia/Ho_Chi_Minh'; total: number; open: number;
   critical: number; falsePositive: number;
+  /** Alerts somebody closed or marked as wrong; the only ones that say how often the system is wrong. */
+  handled: number;
   daily: { day: string; count: number }[];
   bySeverity: { severity: string; count: number }[];
   byStatus: { status: string; count: number }[];
-  byBehavior: { code: string; name: string; count: number }[];
-  byCamera: { id: string; name: string; count: number }[];
+  byBehavior: { code: string; name: string; count: number; handled: number; falsePositive: number }[];
+  byCamera: { id: string; name: string; count: number; handled: number; falsePositive: number }[];
 }

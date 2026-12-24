@@ -1,3 +1,4 @@
+using IdentityService.Api.Security;
 using IdentityService.Application.DTOs.Common;
 using IdentityService.Application.DTOs.Users;
 using IdentityService.Application.Services;
@@ -5,6 +6,7 @@ using IdentityService.Domain.Interfaces;
 using IdentityService.Domain.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using System.Security.Claims;
 
 namespace IdentityService.Api.Controllers;
@@ -16,9 +18,11 @@ public class UsersController : ControllerBase
     private readonly UserService _userService;
     private readonly AuthService _authService;
     private readonly IAuditEventPublisher _audit;
+    private readonly IMemoryCache _cache;
 
-    public UsersController(UserService userService, AuthService authService, IAuditEventPublisher audit)
+    public UsersController(UserService userService, AuthService authService, IAuditEventPublisher audit, IMemoryCache cache)
     {
+        _cache = cache;
         _userService = userService;
         _authService = authService;
         _audit = audit;
@@ -104,10 +108,12 @@ public class UsersController : ControllerBase
             if (reauth is not null) return reauth;
         }
 
+        var before = await _userService.GetByIdAsync(id, ct);
         var updated = await _userService.UpdateAsync(id, request, actorUserId, ct);
 
-        if (updated is null)
+        if (before is null || updated is null)
             return NotFound();
+        MemoryPermissionSnapshotService.Forget(_cache, before.Id, before.AuthzVersion);
 
         await PublishAuditAsync("identity.user_updated", "User updated.", id, ct,
             new Dictionary<string, object> { ["selfUpdate"] = actorUserId == id });
@@ -128,8 +134,10 @@ public class UsersController : ControllerBase
         var reauth = await RequireReauthAsync(reauthPassword, ct);
         if (reauth is not null) return reauth;
 
-        var deleted = await _userService.DeleteAsync(id, ct);
-        if (!deleted) return NotFound();
+        var before = await _userService.GetByIdAsync(id, ct);
+        var deleted = await _userService.DeleteAsync(id, User.FindFirstValue("uid"), ct);
+        if (before is null || !deleted) return NotFound();
+        MemoryPermissionSnapshotService.Forget(_cache, before.Id, before.AuthzVersion);
         await PublishAuditAsync("identity.user_deleted", "User deleted.", id, ct, level: "Warning");
         return NoContent();
     }

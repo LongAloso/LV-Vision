@@ -3,11 +3,14 @@ import { computed, ref } from 'vue';
 import { errorText, http } from '../api/http';
 import type { Camera, Page, Scenario } from '../api/types';
 import { problemText, retryText } from '../cameraProblems';
+import { describeCamera, isWatching, type CameraState } from '../cameraStatus';
+import { onDuty } from '../schedule';
 
-export type CameraState = 'live' | 'connecting' | 'unreachable' | 'stopped' | 'unknown';
 interface Stream {
   cameraId: string; running: boolean; connected: boolean; framesReceived?: number;
   problem?: string | null; retryInSec?: number | null;
+  /** The picture arrives but shows nothing: covered lens or pitch dark. */
+  blind?: boolean;
 }
 
 /** A camera that opens but sends no picture has no failure reason; after this long it counts as unreachable. */
@@ -21,14 +24,6 @@ export const fleetError = ref('');
 const streams = ref<Stream[] | null>(null);
 const waitingSince = ref<Record<string, number>>({});
 const now = ref(Date.now());
-
-export const stateLabels: Record<CameraState, { text: string; tone: 'ok' | 'warning' | 'critical' | 'muted' }> = {
-  live: { text: 'Đang giám sát', tone: 'ok' },
-  connecting: { text: 'Đang kết nối', tone: 'warning' },
-  unreachable: { text: 'Không kết nối được', tone: 'critical' },
-  stopped: { text: 'Đang dừng', tone: 'critical' },
-  unknown: { text: 'Chưa rõ tình trạng', tone: 'muted' },
-};
 
 export function cameraState(cameraId: string): CameraState {
   if (!streams.value) return 'unknown';
@@ -47,16 +42,20 @@ export const isRunning = (cameraId: string) =>
   !!streams.value?.some(item => item.cameraId === cameraId && item.running);
 export const activeZones = (cameraId: string) =>
   scenarios.value.filter(item => item.cameraId === cameraId && item.enabled);
-/** The state as shown to people: a camera with a picture but no active zone cannot raise alerts. */
-export const cameraStatus = (cameraId: string) => {
-  const state = cameraState(cameraId);
-  if (state === 'unreachable') return { text: cameraProblem(cameraId).label, tone: 'critical' as const };
-  return state === 'live' && !activeZones(cameraId).length ? { text: 'Có hình, chưa có vùng', tone: 'warning' as const } : stateLabels[state];
-};
+const zonesOnDuty = (cameraId: string) => activeZones(cameraId).filter(item => onDuty(item.schedule, now.value)).length;
+/** A picture arrives, but every zone is outside its watching hours: resting on purpose, not a fault. */
+export const isResting = (cameraId: string) =>
+  cameraState(cameraId) === 'live' && !isBlind(cameraId) && activeZones(cameraId).length > 0 && !zonesOnDuty(cameraId);
+export const isBlind = (cameraId: string) =>
+  cameraState(cameraId) === 'live' && !!streams.value?.find(item => item.cameraId === cameraId)?.blind;
+const condition = (cameraId: string) => ({
+  state: cameraState(cameraId), zones: activeZones(cameraId).length,
+  onDuty: zonesOnDuty(cameraId), blind: isBlind(cameraId), problem: cameraProblem(cameraId).label });
+export const cameraStatus = (cameraId: string) => describeCamera(condition(cameraId));
+export const isWatched = (cameraId: string) => isWatching(condition(cameraId));
 export const detectorDown = computed(() => fleetLoaded.value && streams.value === null);
-/** Cameras that can really raise an alert: a picture is arriving and at least one zone is on. */
-export const watchedCount = computed(() => cameras.value
-  .filter(item => cameraState(item.id) === 'live' && activeZones(item.id).length).length);
+export const watchedCount = computed(() => cameras.value.filter(item => isWatched(item.id)).length);
+export const restingCount = computed(() => cameras.value.filter(item => isResting(item.id)).length);
 export const stoppedCameras = computed(() => cameras.value.filter(item => cameraState(item.id) === 'stopped'));
 
 export async function loadFleet(): Promise<void> {

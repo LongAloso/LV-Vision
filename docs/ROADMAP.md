@@ -6,7 +6,7 @@
 > **Nguyên tắc kiến trúc chốt (đọc kỹ trước khi code):**
 > - Chỉ 2 thứ viết bằng C# (.NET 8): `ApiGateway` (lễ tân Ocelot) + `IdentityService` (đã có sẵn, giữ nguyên).
 > - Mọi service còn lại viết bằng **Python + FastAPI**: `camera-service`, `alert-service`, `notification-service`, `report-service`, `process-service`, `inspection-service`, `system-service`.
-> - Mỗi **năng lực AI là 1 microservice Python riêng** có Dockerfile + port + hàng đợi Redis riêng: ví dụ `detection-sitting` (ngồi lối đi), `detection-fall` (ngã), `detection-ppe` (mũ/áo/giày), `inspection-visual` (kiểm tra ngoại quan)... Muốn thêm/bỏ 1 năng lực chỉ cần bật/tắt container đó + thêm route API tương ứng ở Gateway, không sửa code service khác.
+> - Mỗi **model AI là 1 microservice Python riêng** có Dockerfile + port riêng: ví dụ `detection-sitting` (model khung xương: ngồi, ngã, nằm bất động, vùng cấm), `detection-ppe` (mũ/áo/giày), `inspection-visual` (kiểm tra ngoại quan)... Các hành vi **dùng chung một model thì nằm chung một service**, xem mục "Tách service theo model AI". Muốn thêm/bỏ 1 model chỉ cần bật/tắt container đó + thêm route API tương ứng ở Gateway, không sửa code service khác.
 > - Tên **thư mục mã nguồn** theo PascalCase (`CameraService/`, `DetectionSittingService/`) và nằm ngang cấp `IdentityService/`. Tên Compose/DNS/API vẫn dạng `camera-service`, `detection-sitting` để giữ hợp đồng đang chạy.
 
 ---
@@ -125,12 +125,10 @@ Identity  camera-  alert-  notifi-  report-  system-  + detectors/inspection/pro
 │  system-service :5108 — gom /system/health (ảnh 1+5) │
 └──────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────┐
-│  TẦNG AI DETECTOR PYTHON (mỗi năng lực 1 microservice│
+│  TẦNG AI DETECTOR PYTHON (mỗi model AI 1 microservice│
 │  riêng — cắm/rút tự do, mỗi cái 1 Dockerfile+port)   │
-│  detection-sitting :8001 — NGỒI Ở LỐI ĐI (làm trước, │
-│    Phase 2: YOLO pose, hộp cam #388 PERSON_SITTING)  │
-│  detection-fall :8011 — NGÃ (Phase 3)                │
-│  detection-lying :8012 — NẰM (bất động/sai vị trí)   │
+│  detection-sitting :8001 — KHUNG XƯƠNG (YOLO pose):  │
+│    NGỒI, VÙNG CẤM, NGÃ, NẰM BẤT ĐỘNG                 │
 │  detection-ppe :8013 — MŨ/ÁO/GIÀY/HÚT THUỐC         │
 │  detection-vehicle :8014 — PHƯƠNG TIỆN + BIỂN SỐ     │
 │  inspection-visual :8021 — KIỂM TRA NGOẠI QUAN       │
@@ -149,9 +147,19 @@ Identity  camera-  alert-  notifi-  report-  system-  + detectors/inspection/pro
 ### Vì sao tách nhỏ như vậy? (người mới đọc kỹ)
 
 1. **Muốn thêm món mới không đụng món cũ.** Ví dụ mai muốn thêm "phát hiện xe nâng" thì tạo folder `DetectionForkliftService/`, copy khung của `DetectionSittingService/`, đổi model + port 8015, thêm route API Gateway. `AlertService` không cần sửa code — vì nó chỉ nghe event theo hợp đồng chung (xem mục 11), không quan tâm AI nào gửi.
-2. **Muốn tắt 1 món không sập hệ thống.** Tắt container `detection-ppe` thì chỉ mất cảnh báo mũ/áo, camera live + cảnh báo ngồi/ngã vẫn chạy.
+2. **Muốn tắt 1 món không sập hệ thống.** Tắt container `detection-ppe` thì chỉ mất cảnh báo mũ/áo, camera live + cảnh báo ngồi/ngã vẫn chạy. Các hành vi chung một service thì tắt cùng nhau.
 3. **Mỗi detector chạy độc lập GPU/CPU.** Con nặng (pose) cho 1 worker riêng, con nhẹ (PPE) gom chung — chỉnh trong `docker-compose.yml` bằng `deploy.resources`, không sửa code.
 4. **Hợp đồng chung (contract) là keo dính.** Mọi detector dù khác model đều phải trả đúng 1 khuôn JSON (cameraId, behaviorCode, confidence, bbox, snapshotUrl...) — `alert-service` chỉ đọc khuôn đó. Khuôn này ghi ở `docs/API-CONTRACT.md` từ Phase 0.
+
+### Tách service theo model AI, không theo từng hành vi (chốt 2026-12-24)
+
+Bản đầu của tài liệu này định làm `DetectionFallService` và `DetectionLyingService` riêng. Nay ngồi, ngã, nằm bất động và vùng cấm nằm chung trong `DetectionSittingService`.
+
+- **Lý do:** bốn hành vi dùng cùng một kết quả AI (vị trí người và khung xương). Chạy AI là phần nặng, mỗi luật chỉ là vài phép tính. Tách làm bốn thì mỗi hình phải chạy AI bốn lần: một camera 10 hình/giây cần 40 lượt, trong khi máy thử chỉ được khoảng 20–22 lượt/giây.
+- **Đánh đổi:** service này hỏng hoặc khởi động lại thì mất cả bốn loại cảnh báo trong lúc đó.
+- **Thêm hành vi dùng khung xương:** viết thêm một luật trong `app/domain/rules.py`, thời gian mặc định trong `app/application/scenario_runtime.py`, rồi khai báo ở CameraService, danh mục của AlertService và `web/src/core/behaviors.ts`.
+- **Thêm model khác** (mũ/áo, phương tiện, khuôn mặt): tạo service mới.
+- **Tên:** `DetectionSittingService` nay hẹp hơn việc nó làm. Đề xuất đổi thành `DetectionPoseService` trong một lần sửa riêng; chưa làm.
 
 ### Stack chốt (đã sửa: C# chỉ 2 khối, còn lại Python)
 
@@ -161,7 +169,7 @@ Identity  camera-  alert-  notifi-  report-  system-  + detectors/inspection/pro
 | Gateway [C# #1] | ASP.NET Core 8 + Ocelot, port 8888 | Lễ tân duy nhất |
 | Identity [C# #2] | Giữ nguyên IdentityService :5000 | Thẻ ra vào JWT, phân quyền, không viết lại |
 | Service nghiệp vụ | **Python 3.11 + FastAPI** (camera/alert/notification/report/process/inspection/system/faceid) | Mỗi service 1 folder PascalCase ở gốc, ví dụ `CameraService/`, 1 Dockerfile và 1 port 51xx; service lưu dữ liệu sở hữu trong schema riêng |
-| Detector AI | **Python 3.11 + FastAPI + Ultralytics YOLO** | Mỗi năng lực 1 folder PascalCase ở gốc, ví dụ `DetectionSittingService/`, 1 port 80xx; cắm/rút độc lập |
+| Detector AI | **Python 3.11 + FastAPI + Ultralytics YOLO** | Mỗi model AI 1 folder PascalCase ở gốc, ví dụ `DetectionSittingService/`, 1 port 80xx; cắm/rút độc lập |
 | Video/worker | Python + OpenCV/FFmpeg (`camera_analysis`, `camera_worker`) | Đầu bếp đọc RTSP 5-10fps, đo FPS/p50/p95 |
 | DB/hàng đợi | PostgreSQL + MongoDB + Redis (+ RabbitMQ giữ lại cho notification nội bộ nếu cần) | Sổ bảng + kho ảnh + băng chuyền việc |
 | Real-time | WebSocket của FastAPI qua Gateway (route WebSocket, không có SignalR negotiate) | Đường dây nóng đẩy cảnh báo live |
@@ -183,9 +191,7 @@ Identity  camera-  alert-  notifi-  report-  system-  + detectors/inspection/pro
 |--------|-------------------------------------|----------------------|----------------|
 | Camera & stream | `CameraService/` :5101 | Thu thập dữ liệu, Camera, live grid, Kịch bản & CameraAI, Địa điểm, PLC kết nối, FPS/p50/p95, Worker phân bổ, Hàng đợi Redis | Ảnh 1, 5 |
 | Cảnh báo hành vi | `AlertService/` :5102 | Sự kiện & cảnh báo (filter + chi tiết + clip), Danh mục hành vi version/nhân bản, Hành động khắc phục (Người phụ trách + Giao + Lý do) | Ảnh 2, 3, 4 |
-| Detector ngồi lối đi (làm trước) | `DetectionSittingService/` :8001 | `PERSON_SITTING` trong vùng lối đi (hộp cam #388, posture SITTING, template POSTURE_STATE) | Ảnh 3 |
-| Detector ngã | `DetectionFallService/` :8011 | `FALL` (Ngã, Nghiêm trọng) | Ảnh 2 |
-| Detector nằm | `DetectionLyingService/` :8012 | `LYING_MOTIONLESS`, `LYING_WRONG_PLACE` | Ảnh 2 |
+| Detector khung xương (làm trước) | `DetectionSittingService/` :8001 | `PERSON_SITTING` trong vùng lối đi (hộp cam #388, posture SITTING, template POSTURE_STATE), `RESTRICTED_AREA`, `FALL`, `LYING_MOTIONLESS`; `LYING_WRONG_PLACE` chưa làm | Ảnh 2, 3 |
 | Detector PPE | `DetectionPpeService/` :8013 | `NO_HELMET`, `NO_VEST`, `NO_SHOES`, `SMOKING` | Ảnh 2 |
 | Detector phương tiện | `DetectionVehicleService/` :8014 | Nhận diện phương tiện + biển số (làm sau, Phase 4+) | Mở rộng |
 | Kiểm tra ngoại quan | `InspectionVisualService/` :8021 | Soi xước/móp/lệch màu, Pass/Fail + ảnh annotated; `InspectionService/` :5106 giữ kết quả | Phase 4 |
@@ -198,7 +204,7 @@ Identity  camera-  alert-  notifi-  report-  system-  + detectors/inspection/pro
 | Auth (C# giữ nguyên) | `IdentityService/` :5000 | User, Role, Permission, Nhật ký thao tác | Menu Quản trị |
 
 **Module làm trước (vertical slice): `DetectionSittingService/` + `CameraService/` + `AlertService/`.**
-"Người ngồi ở lối đi lại" = `PERSON_SITTING` trong vùng lối đi (ảnh 3: `#388 PERSON_SITTING`, posture SITTING, zoneMode ANY). Làm xong 3 microservice này + Gateway route là có hệ thống hoàn chỉnh: camera live → AI bắt → sự kiện → clip → xử lý. Sau đó thêm `detection-fall`, `detection-ppe`... chỉ là copy folder detector + đổi model + thêm route — `alert-service` không sửa dòng nào.
+"Người ngồi ở lối đi lại" = `PERSON_SITTING` trong vùng lối đi (ảnh 3: `#388 PERSON_SITTING`, posture SITTING, zoneMode ANY). Làm xong 3 microservice này + Gateway route là có hệ thống hoàn chỉnh: camera live → AI bắt → sự kiện → clip → xử lý. Sau đó thêm `detection-ppe`, `detection-vehicle`... chỉ là copy folder detector + đổi model + thêm route — `alert-service` không sửa dòng nào.
 
 ---
 
@@ -224,7 +230,7 @@ LV_Vision/
 │   ├── tests/              # kiểm thử camera và Gateway
 │   ├── requirements.txt
 │   └── Dockerfile
-├── DetectionSittingService/ # Python :8001 — detector ngồi lối đi
+├── DetectionSittingService/ # Python :8001 — ngồi, vùng cấm, ngã, nằm bất động (chung model khung xương)
 │   ├── app/                # YOLO, polygon, RTSP, snapshot, clip
 │   ├── tests/
 │   ├── requirements.txt
@@ -232,10 +238,8 @@ LV_Vision/
 ├── AlertService/           # Python :5102 — cảnh báo, danh mục, khắc phục
 ├── NotificationService/    # Python :5103 — thông báo live
 ├── SystemService/          # Python :5108 — tình trạng hệ thống
-├── DetectionFallService/   # Phase 3, chưa tạo
-├── DetectionLyingService/  # Phase 3, chưa tạo
+├── ReportService/          # Python :5104 — tổng quan, thống kê, xuất Excel
 ├── DetectionPpeService/    # Phase 3, chưa tạo
-├── ReportService/          # Phase 3, chưa tạo
 ├── ProcessService/         # Phase 4, chưa tạo
 ├── InspectionService/      # Phase 4, chưa tạo
 ├── InspectionVisualService/ # Phase 4, chưa tạo
@@ -252,7 +256,7 @@ LV_Vision/
 └── .env.example
 ```
 
-> **Cách thêm 1 detector mới (ví dụ xe nâng):** copy folder `DetectionSittingService` → `DetectionForkliftService`, đổi model + `behaviorCode`, đổi port 8015, thêm 1 block compose + route API Gateway. `AlertService`, web bảng cảnh báo **không sửa gì** vì đã đọc theo khuôn chung. Các thư mục Phase 3–4 trong sơ đồ là kế hoạch, chưa tạo trong repo.
+> **Cách thêm 1 detector dùng model mới (ví dụ xe nâng):** copy folder `DetectionSittingService` → `DetectionForkliftService`, đổi model + `behaviorCode`, đổi port 8015, thêm 1 block compose + route API Gateway. `AlertService`, web bảng cảnh báo **không sửa gì** vì đã đọc theo khuôn chung. Các thư mục Phase 3–4 trong sơ đồ là kế hoạch, chưa tạo trong repo.
 
 - `.env.example`: liệt kê `JWT_KEY, SQL_CONNECTION, MONGO_*, RABBITMQ_USER/PASS, REDIS_*`. *Biến môi trường (công tắc cấu hình)* nghĩa là chỗ để mật khẩu/địa chỉ mà không cần sửa code.
 - `docker-compose.dev.yml`: chạy Postgres, Mongo, Redis, RabbitMQ + identityservice. Mỗi hạ tầng có `healthcheck` (mongo ping, rabbitmq-diagnostics).
@@ -320,7 +324,7 @@ ApiGateway/
 | `/notificationservice/{everything}` | `notification-service:5103/api/{everything}` | Python Phase 2D |
 | `/systemservice/{everything}` | `system-service:5108/api/{everything}` | Python Phase 2D/5 (ảnh 1+5) |
 | `/reportservice/{everything}` | `report-service:5104/api/{everything}` | Python Phase 3 (khai báo trước cũng được) |
-| `/detect/sitting/{everything}` | `detection-sitting:8001/{everything}` | Detector ngồi lối đi — web test `POST /detect` trực tiếp |
+| `/detect/sitting/{everything}` | `detection-sitting:8001/{everything}` | Detector khung xương — web test `POST /detect` trực tiếp |
 | `/ws/alerts` (ws GET) | `alert-service:5102/ws/alerts` | Đường dây nóng cảnh báo (FastAPI WebSocket qua Gateway) |
 | `/ws/cameras` (ws GET) | `camera-service:5101/ws/cameras` | Trạng thái camera live (FPS/p50/p95) |
 | `/ws/notifications` (ws GET) | `notification-service:5103/ws/notifications` | Chuông/sidebar ảnh 5 |
@@ -382,11 +386,11 @@ CameraService/
 
 **Verify 2A:** tạo camera → gán kịch bản PERSON_SITTING + vẽ polygon → `GET /api/cameras` thấy dòng mới; WebSocket `/ws/cameras` đẩy trạng thái.
 
-### 7.2 Bước 2B — detection-sitting (Python): detector MẪU cho mọi detector sau
+### 7.2 Bước 2B — detection-sitting (Python): detector MẪU cho mọi model sau
 
 **Nghiệp vụ:** đọc stream Camera 7/8, phát hiện `PERSON_SITTING` trong vùng lối đi, xuất đúng dòng như ảnh 3: hộp cam `#388 PERSON_SITTING`, skeleton, `confidence 88%, posture SITTING, torsoAngleDeg 64.4, hipKneeAngleDeg 65.9, zoneMode ANY, template POSTURE_STATE`.
 
-> Đây là **khuôn mẫu**: sau này làm `detection-fall`, `detection-ppe`, `inspection-visual`... đều copy folder này rồi đổi `detector.py` + model + port. `events.py` (khuôn event) GIỮ NGUYÊN để `alert-service` không phải sửa.
+> Đây là **khuôn mẫu**: sau này làm `detection-ppe`, `detection-vehicle`, `inspection-visual`... đều copy folder này rồi đổi `detector.py` + model + port. `events.py` (khuôn event) GIỮ NGUYÊN để `alert-service` không phải sửa.
 
 **File sẽ code + để làm gì:**
 
@@ -426,7 +430,7 @@ DetectionSittingService/
 ### 7.3 Bước 2C — alert-service (Python): sổ cảnh báo + hành động khắc phục + danh mục
 
 **Nghiệp vụ:** nghe event từ Redis (do `detection-sitting` hét) → ghi 1 dòng vào Sự kiện & cảnh báo (ảnh 2+3) → đẩy live qua WebSocket → lọc/xem chi tiết/clip → giao việc (Người phụ trách + Lý do) → đóng/đánh dấu sai. Kèm Danh mục hành vi (ảnh 4) version + nhân bản. Seed sẵn `PERSON_SITTING v1/v2`.
-> Sau này `detection-fall/ppe/vehicle` gửi event đúng khuôn `events.py` là tự vào sổ — **không sửa alert-service**.
+> Sau này `detection-ppe/vehicle` gửi event đúng khuôn `events.py` là tự vào sổ — **không sửa alert-service**.
 
 **File sẽ code + để làm gì (Python FastAPI):**
 
@@ -481,16 +485,15 @@ web/src/
 
 ## 8. GIAI ĐOẠN 3 — Thêm detector + Báo cáo *(Tuần 7-10)*
 
-**Nói cho người thường hiểu:** sạp mẫu đã chạy, giờ copy sạp mẫu để bán thêm món: ngã, nằm, không mũ/áo/giày, hút thuốc... + làm bảng điểm (Tổng quan an toàn, Báo cáo thống kê) và điểm danh mặt (FaceID). **Mỗi món mới = copy folder `detection-sitting` → đổi model → thêm route, không sửa service cũ.**
+**Nói cho người thường hiểu:** sạp mẫu đã chạy, giờ copy sạp mẫu để bán thêm món: ngã, nằm, không mũ/áo/giày, hút thuốc... + làm bảng điểm (Tổng quan an toàn, Báo cáo thống kê) và điểm danh mặt (FaceID). **Món dùng model mới = copy folder `detection-sitting` → đổi model → thêm route, không sửa service cũ. Món dùng lại khung xương (ngã, nằm) = thêm luật vào `detection-sitting`.**
 
 ### 8.1 Nghiệp vụ + file
 
-- **Thêm detector (mỗi cái 1 microservice + 1 Dockerfile + 1 port riêng):**
+- **Thêm hành vi vào `DetectionSittingService/` :8001 (dùng chung model khung xương):** `RESTRICTED_AREA`, `FALL`, `LYING_MOTIONLESS` đã có, ngã và nằm bất động còn đang thử nghiệm; `LYING_WRONG_PLACE` chưa làm.
+- **Thêm detector dùng model khác (mỗi cái 1 microservice + 1 Dockerfile + 1 port riêng):**
 
 | Folder mới (copy detection-sitting) | Port | Mã | Mức |
 |----|------|-----|-----|
-| `DetectionFallService/` | :8011 | `FALL` (Ngã) | Nghiêm trọng |
-| `DetectionLyingService/` | :8012 | `LYING_MOTIONLESS`, `LYING_WRONG_PLACE` | Nghiêm trọng/Cảnh báo |
 | `DetectionPpeService/` | :8013 | `NO_HELMET`, `NO_VEST`, `NO_SHOES`, `SMOKING` | Cảnh báo |
 | `RecognitionFaceService/` | :8031 | FaceID (nhận mặt → event `lv.faceid.detected`) | — |
 
@@ -544,9 +547,7 @@ web/src/
 | Nghiệp vụ Python | inspection-service | 5106 | Python | Giữ kết quả ngoại quan |
 | Nghiệp vụ Python | faceid-service | 5107 | Python | Nhân sự mặt |
 | Nghiệp vụ Python | system-service | 5108 | Python | /system/health (ảnh 1+5) |
-| Detector Python | detection-sitting | 8001 | Python | NGỒI lối đi (Phase 2 mẫu) |
-| Detector Python | detection-fall | 8011 | Python | Ngã |
-| Detector Python | detection-lying | 8012 | Python | Nằm |
+| Detector Python | detection-sitting | 8001 | Python | Khung xương: ngồi, vùng cấm, ngã, nằm bất động (Phase 2 mẫu) |
 | Detector Python | detection-ppe | 8013 | Python | Mũ/áo/giày/thuốc |
 | Detector Python | detection-vehicle | 8014 | Python | Phương tiện + biển số |
 | Detector Python | inspection-visual | 8021 | Python | NGOẠI QUAN (xước/móp/màu) |
@@ -590,8 +591,9 @@ web/src/
 - [x] Phase 2B: `DetectionSittingService/` Python (detector MẪU + zone + snapshot + Redis event + clip). Đã kiểm Docker, ảnh mẫu và RTSP test 5 fps qua Gateway/Redis; còn đánh giá độ chính xác trên dữ liệu site và xét giấy phép Ultralytics trước triển khai thực tế.
 - [x] Phase 2C: `AlertService/` Python (consumer + filter + detail + assign + remediation + behaviors version/clone). Đã kiểm tích hợp qua Gateway/Redis/WS; tham số danh mục chưa tự điều chỉnh detector, cần hiệu chỉnh tại site.
 - [ ] Phase 2D: Web 4 màn + notification + system + docker end-to-end + `phase-2` doc + ảnh đối chiếu giao diện mục tiêu.
-- [ ] Phase 3: copy detector → fall/lying/ppe/face + `report-service` + Tổng quan/Báo cáo/FaceID. Test rút `detection-ppe` không sập.
+- [ ] Phase 3: thêm luật ngã/nằm vào `detection-sitting` + copy detector → ppe/face + `report-service` + Tổng quan/Báo cáo/FaceID. Test rút `detection-ppe` không sập.
   - [x] `ReportService/` + Tổng quan an toàn + Báo cáo thống kê/XLSX; kiểm qua Gateway và đối chiếu AlertService (2026-10-15).
-  - [ ] Detector ngã/nằm/PPE, FaceID và thử ba camera; cần model/dữ liệu thật và hợp đồng nhiều worker trên một camera.
+  - [ ] Vùng cấm, ngã, nằm bất động trong `DetectionSittingService/`: đã viết và chạy được (2026-12-24); còn thử ngã, nằm và người đi trong bóng tối tại phòng thật. `LYING_WRONG_PLACE` chưa làm.
+  - [ ] Detector PPE, FaceID và thử ba camera; cần model/dữ liệu thật và hợp đồng nhiều worker trên một camera.
 - [ ] Phase 4: `process-service` + PLC + `inspection-visual` (ngoại quan riêng) + `recognition-pattern` + `detection-vehicle` + dry-run.
 - [ ] Phase 5: `system-service` full + quota 30 ngày + phân quyền + CI/CD + monitoring.

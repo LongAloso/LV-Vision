@@ -21,7 +21,10 @@ const router = createRouter({
       { path: 'remediations', component: () => import('../modules/remediation/pages/RemediationList.vue'), meta: { title: 'Khắc phục', permission: 'Alert.Read' } },
       { path: 'safety-overview', component: () => import('../modules/reports/pages/SafetyOverview.vue'), meta: { title: 'Tổng quan an toàn', permission: 'Alert.Read' } },
       { path: 'statistics', component: () => import('../modules/reports/pages/StatisticsReport.vue'), meta: { title: 'Báo cáo thống kê', permission: 'Alert.Read' } },
+      { path: 'users', component: () => import('../modules/accounts/pages/UserManager.vue'), meta: { title: 'Người dùng', permission: 'Users.Manage' } },
+      { path: 'roles', component: () => import('../modules/accounts/pages/RoleManager.vue'), meta: { title: 'Vai trò và quyền', permission: 'Roles.Manage' } },
       { path: 'system', component: () => import('../modules/system/pages/SystemHealth.vue'), meta: { title: 'Tình trạng hệ thống', permission: 'Camera.Read' } },
+      { path: 'guide', component: () => import('../modules/guide/UserGuide.vue'), meta: { title: 'Hướng dẫn sử dụng' } },
       { path: 'no-access', component: () => import('../layout/NoAccess.vue'), meta: { title: 'Chưa có quyền' } },
     ] },
     { path: '/:pathMatch(.*)*', redirect: '/cameras' },
@@ -38,5 +41,18 @@ router.beforeEach(async to => {
   return allowed?.path || '/no-access';
 });
 router.afterEach(to => { document.title = `${to.meta.title} · LV-Vision`; });
+
+/**
+ * After an update the page files have new names, so a page left open cannot load the next one and every
+ * link looks dead. Load the new version at the address asked for, but not over and over if that fails too.
+ */
+let fileMissing = false;
+window.addEventListener('vite:preloadError', () => { fileMissing = true; });
+router.onError((_error, to) => {
+  const last = Number(sessionStorage.getItem('lv-vision-reloaded'));
+  if (!fileMissing || Date.now() - last < 15000) return;
+  sessionStorage.setItem('lv-vision-reloaded', String(Date.now()));
+  window.location.assign(to.fullPath);
+});
 
 export default router;

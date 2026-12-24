@@ -2,7 +2,8 @@
 import { computed } from 'vue';
 import type { Camera } from '../../../core/api/types';
 import { can } from '../../../core/auth/session';
-import { activeZones, cameraProblem, cameraState, cameraStatus } from '../../../core/stores/fleet';
+import { blindAdvice } from '../../../core/cameraStatus';
+import { activeZones, cameraProblem, cameraState, cameraStatus, isBlind, isWatched } from '../../../core/stores/fleet';
 
 const props = defineProps<{ camera: Camera; frame?: string; busy: boolean; focused: boolean }>();
 defineEmits<{ start: []; stop: []; focus: [] }>();
@@ -10,7 +11,8 @@ const state = computed(() => cameraState(props.camera.id));
 const zones = computed(() => activeZones(props.camera.id).length);
 const problem = computed(() => cameraProblem(props.camera.id));
 const status = computed(() => cameraStatus(props.camera.id));
-const watched = computed(() => state.value === 'live' && zones.value > 0);
+const watched = computed(() => isWatched(props.camera.id));
+const blind = computed(() => isBlind(props.camera.id));
 </script>
 
 <template>
@@ -35,6 +37,7 @@ const watched = computed(() => state.value === 'live' && zones.value > 0);
         <template v-else><strong>Chưa rõ tình trạng</strong><p>Dịch vụ nhận diện chưa phản hồi.</p></template>
       </div>
       <span class="badge" :class="status.tone"><i aria-hidden="true" />{{ status.text }}</span>
+      <p v-if="blind" class="blind" role="alert"><i class="pi pi-eye-slash" aria-hidden="true" />{{ blindAdvice }}</p>
     </div>
     <footer>
       <div class="name"><h2>{{ camera.name }}</h2><p>{{ zones ? `${zones} vùng giám sát đang bật` : 'Chưa có vùng nào được bật' }}</p></div>
@@ -60,6 +63,8 @@ const watched = computed(() => state.value === 'live' && zones.value > 0);
 .badge { position: absolute; top: 26px; left: 28px; display: flex; align-items: center; gap: 8px; padding: 4px 11px; border-radius: 99px; background: #0b1311d9; font-size: .82rem; font-weight: 700; }
 .badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--wall-slate); }
 .badge.ok i { background: var(--brand); } .badge.warning i { background: #f3b953; } .badge.critical i { background: #ff6b73; }
+.blind { position: absolute; inset: auto 24px 24px; display: flex; gap: 10px; padding: 10px 14px; border-radius: var(--radius-sm); background: #0b1311e6; font-size: .88rem; }
+.blind .pi { margin-top: 3px; color: #ff6b73; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 12px 16px; flex-wrap: wrap; }
 .name { min-width: 0; flex: 1 1 160px; }
 .name h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }

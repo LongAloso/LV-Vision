@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { edgesCross, insidePolygon, overlapShare, polygonArea, type Point } from '../src/modules/cameras/domain/geometry.ts';
+import { edgesCross, insidePolygon, overlapShare, polygonArea, toPicture, type Point } from '../src/modules/cameras/domain/geometry.ts';
 import { problemText, retryText } from '../src/core/cameraProblems.ts';
+import { describeCamera, isWatching } from '../src/core/cameraStatus.ts';
 import { buildRtspUrl, cameraBrands, hostProblem } from '../src/modules/cameras/domain/rtsp.ts';
 
 const square = (x: number, y: number, size: number): Point[] =>
@@ -55,4 +56,23 @@ test('the next try is told in seconds or minutes', () => {
   assert.match(retryText(890), /khoảng 15 phút/);
   assert.match(retryText(0), /đang thử lại/);
   assert.match(retryText(null), /vẫn đang tự thử lại/);
+});
+
+test('a camera only counts as watching when someone could really be noticed', () => {
+  assert.deepEqual(describeCamera({ state: 'live', zones: 2 }), { text: 'Đang giám sát', tone: 'ok' });
+  assert.equal(describeCamera({ state: 'live', zones: 0 }).tone, 'warning');
+  assert.deepEqual(describeCamera({ state: 'live', zones: 2, blind: true }), { text: 'Không nhìn thấy gì', tone: 'critical' });
+  assert.equal(describeCamera({ state: 'unreachable', zones: 2, problem: 'Sai mật khẩu' }).text, 'Sai mật khẩu');
+  assert.equal(describeCamera({ state: 'stopped', zones: 2, blind: true }).text, 'Đang dừng');
+  assert.deepEqual([{ zones: 2 }, { zones: 2, blind: true }, { zones: 0 }].map(item => isWatching({ state: 'live', ...item })), [true, false, false]);
+  assert.equal(isWatching({ state: 'connecting', zones: 2 }), false);
+});
+
+test('a zone keeps its place when the camera changes resolution', () => {
+  const zone: Point[] = [[960, 540], [1920, 540], [1920, 1080]];
+  const full = { width: 1920, height: 1080 };
+  assert.deepEqual(toPicture(zone, full, { width: 640, height: 480 }), [[320, 240], [640, 240], [640, 480]]);
+  assert.equal(toPicture(zone, full, full), zone);
+  assert.equal(toPicture(zone, null, { width: 640, height: 480 }), zone);  // drawn before sizes were kept
+  assert.equal(toPicture(zone, full, { width: 0, height: 0 }), zone);      // picture not loaded yet
 });

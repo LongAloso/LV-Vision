@@ -1,4 +1,4 @@
-"""Remember how each person moved lately: did they fall, and are they lying still?
+"""Remember how each person moved: did they fall, are they lying still, did they ever move at all?
 
 One picture of someone on the floor looks the same after a fall and after lying down to rest.
 The difference is how fast the shoulders came down, measured in that person's own torso lengths
@@ -23,12 +23,17 @@ UP_AGAIN_SECONDS = 1.0
 FORGET_SECONDS = 30.0
 STILL_WINDOW = 1.0
 MAX_STILL_SHIFT = 0.1
+# Someone has moved once their box is this far from where it was first seen, in body lengths.
+# The middle of a few pictures is compared: the box of a thing standing still jumps now and then.
+MIN_MOVED = 0.25
+MOVED_PICTURES = 5
 
 
 @dataclass(frozen=True)
 class Movement:
     fallen: bool = False  # came down fast and is still down
     still: bool = False
+    moved: bool = False  # at any time since they were first seen; things never do
 
 
 @dataclass
@@ -41,6 +46,9 @@ class _Person:
     poses: deque[tuple[float, Joints]] = field(default_factory=deque)
     up_since: float | None = None
     fallen: bool = False
+    first_centers: list[tuple[float, float]] = field(default_factory=list)
+    centers: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=MOVED_PICTURES))
+    moved: bool = False
 
 
 class Movements:
@@ -49,9 +57,10 @@ class Movements:
     def __init__(self) -> None:
         self._people: dict[int, _Person] = {}
 
-    def update(self, track_id: int | None, posture: str, joints: Joints, size: tuple[float, float],
+    def update(self, track_id: int | None, posture: str, joints: Joints, box: Sequence[float],
                now: float) -> Movement:
-        """`size` is the width and height of the person's box, in pixels."""
+        """`box` is x, y, width and height of the person, in pixels."""
+        size = box[2], box[3]
         self._people = {key: person for key, person in self._people.items()
                         if now - person.seen_at <= FORGET_SECONDS}
         if track_id is None:
@@ -59,6 +68,7 @@ class Movements:
         person = self._people.setdefault(track_id, _Person(now))
         person.seen_at = now
         self._remember(person, posture, joints, size, now)
+        person.moved = person.moved or self._left_its_place(person, box)
         down = posture == "LYING" or self._low(person, posture, size)
         if down:
             person.up_since = None
@@ -67,7 +77,12 @@ class Movements:
             person.up_since = now if person.up_since is None else person.up_since
             if now - person.up_since >= UP_AGAIN_SECONDS:
                 person.fallen = False
-        return Movement(person.fallen and down, self._still(person, max(size)))
+        return Movement(person.fallen and down, self._still(person, max(size)), person.moved)
+
+    def renumber(self, old: int, new: int) -> None:
+        """The tracker gave someone a new number: they keep their memory."""
+        if new not in self._people and old in self._people:
+            self._people[new] = self._people.pop(old)
 
     def _low(self, person: _Person, posture: str, size: tuple[float, float]) -> bool:
         return (posture != "UNKNOWN" and bool(person.heights)
@@ -87,6 +102,17 @@ class Movements:
         person.poses.append((now, joints))
         while now - person.poses[0][0] > 2 * STILL_WINDOW:
             person.poses.popleft()
+
+    def _left_its_place(self, person: _Person, box: Sequence[float]) -> bool:
+        center = box[0] + box[2] / 2, box[1] + box[3] / 2
+        if len(person.first_centers) < MOVED_PICTURES:
+            person.first_centers.append(center)
+            return False
+        person.centers.append(center)
+        if len(person.centers) < MOVED_PICTURES:
+            return False
+        before, now = ([median(axis) for axis in zip(*places)] for places in (person.first_centers, person.centers))
+        return math.dist(before, now) >= MIN_MOVED * max(box[2:])
 
     def _dropped(self, person: _Person) -> bool:
         if not person.shoulders or not person.torsos:

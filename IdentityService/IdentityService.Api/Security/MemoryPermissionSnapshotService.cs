@@ -23,7 +23,7 @@ public sealed class MemoryPermissionSnapshotService : IPermissionSnapshotService
 
     public async Task<PermissionSnapshot?> GetPermissionsAsync(string userId, long authzVersion, CancellationToken cancellationToken = default)
     {
-        var cacheKey = $"authz:perm:{userId}:v{authzVersion}";
+        var cacheKey = GetPermissionsCacheKey(userId, authzVersion);
 
         if (_cache.TryGetValue(cacheKey, out PermissionSnapshot? snapshot) && snapshot is not null)
             return snapshot;
@@ -74,6 +74,15 @@ public sealed class MemoryPermissionSnapshotService : IPermissionSnapshotService
         });
 
         return snapshot;
+    }
+
+    private static string GetPermissionsCacheKey(string userId, long authzVersion) => $"authz:perm:{userId}:v{authzVersion}";
+
+    /// <summary>Makes the next request of this account read the database again, so a locked account is out at once.</summary>
+    internal static void Forget(IMemoryCache cache, string userId, long authzVersion)
+    {
+        cache.Remove(GetPermissionsCacheKey(userId, authzVersion));
+        cache.Remove(GetCurrentUserCacheKey(userId, authzVersion));
     }
 
     internal static string GetCurrentUserCacheKey(string userId, long authzVersion)

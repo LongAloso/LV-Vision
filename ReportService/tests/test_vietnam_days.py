@@ -59,6 +59,14 @@ class DatabaseTests(unittest.TestCase):
                                  ("late-23", at(23, 23, 59)), ("midnight-24", at(24, 0))):
                 db.execute(text("INSERT INTO alert.alerts VALUES (:id, :at, 'c', 'Cam', NULL, 'SIT', 'Ngồi', "
                                 "'WARNING', 'NEW', 'z', .9)"), {"id": name, "at": moment})
+            for number, (camera, behavior, status) in enumerate([
+                    ("door", "FALL", "CLOSED"), ("door", "FALL", "FALSE_POSITIVE"), ("door", "SIT", "CLOSED"),
+                    ("yard", "FALL", "FALSE_POSITIVE"), ("yard", "FALL", "NEW"), ("yard", "FALL", "ACKNOWLEDGED"),
+                    ("yard", "SIT", "ASSIGNED")]):
+                db.execute(text("INSERT INTO alert.alerts VALUES (:id, :at, :camera, :camera, NULL, :behavior, "
+                                ":behavior, 'WARNING', :status, 'z', .9)"),
+                           {"id": f"judged-{number}", "at": at(10, 9), "camera": camera, "behavior": behavior,
+                            "status": status})
 
     @classmethod
     def tearDownClass(cls):
@@ -81,6 +89,31 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual((3, "2026-12-23", "2026-12-23", "Asia/Ho_Chi_Minh"),
                          (report["total"], report["from"], report["to"], report["timezone"]))
         self.assertEqual([{"day": "2026-12-23", "count": 3}], report["daily"])
+
+    def test_false_alarms_are_measured_only_against_finished_alerts(self):
+        report = self.report(10, 10)
+        numbers = lambda rows, key: {row[key]: (row["count"], row["handled"], row["falsePositive"]) for row in rows}
+        self.assertEqual({"FALL": (5, 3, 2), "SIT": (2, 1, 0)}, numbers(report["byBehavior"], "code"))
+        self.assertEqual({"door": (3, 3, 1), "yard": (4, 1, 1)}, numbers(report["byCamera"], "id"))
+        self.assertEqual((7, 4, 2), (report["total"], report["handled"], report["falsePositive"]))
+
+    def test_excel_has_a_sheet_with_the_false_alarm_rate(self):
+        rows = list(self.workbook(10)["Báo nhầm"].values)
+        self.assertEqual(("Theo", "Tên", "Tổng cảnh báo", "Đã xử lý xong", "Báo nhầm", "Tỉ lệ báo nhầm"), rows[0])
+        self.assertEqual([("Hành vi", "FALL", 5, 3, 2, 2 / 3), ("Hành vi", "SIT", 2, 1, 0, 0),
+                          ("Camera", "yard", 4, 1, 1, 1), ("Camera", "door", 3, 3, 1, 1 / 3)], rows[1:])
+        self.assertEqual([("Hành vi", "Ngồi", 3, 0, 0, None), ("Camera", "Cam", 3, 0, 0, None)],
+                         list(self.workbook(23)["Báo nhầm"].values)[1:])  # nothing finished: no rate
+
+    def workbook(self, day):
+        with engine.connect() as db:
+            response = export_excel(date(2026, 12, day), date(2026, 12, day), None, None, None, {}, db)
+
+        async def body():
+            return b"".join([part async for part in response.body_iterator])
+
+        import asyncio
+        return load_workbook(BytesIO(asyncio.run(body())))
 
     def test_excel_shows_vietnamese_time(self):
         with engine.connect() as db:

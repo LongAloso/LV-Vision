@@ -58,7 +58,7 @@ public class RoleRepository : IRoleRepository
     {
         var entity = new RoleEntity
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.TryParse(role.Id, out var id) ? id : Guid.NewGuid(),
             Name = role.Name,
             NormalizedName = role.Name.Trim().ToUpperInvariant(),
             Description = role.Description,
@@ -67,9 +67,8 @@ public class RoleRepository : IRoleRepository
         };
 
         await _dbContext.Roles.AddAsync(entity, cancellationToken);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
         await SyncPermissionsAsync(entity, role.Permissions, cancellationToken);
+        await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public async Task UpdateAsync(Role role, CancellationToken cancellationToken = default)

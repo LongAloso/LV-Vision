@@ -6,18 +6,21 @@ import type { Behavior, DetectorCapability, Page, Scenario } from '../../../core
 import { can, canOpen } from '../../../core/auth/session';
 import { behaviorText } from '../../../core/behaviors';
 import { confirmDanger, toast, toastError } from '../../../core/feedback';
+import { onDuty, scheduleProblem, scheduleText, type Schedule } from '../../../core/schedule';
 import { cameraProblem, cameras, cameraState, cameraStatus, fleetError, fleetLoaded, isRunning, loadFleet, scenarios, startCamera } from '../../../core/stores/fleet';
 import StateBlock from '../../../ui/StateBlock.vue';
 import StatusPill from '../../../ui/StatusPill.vue';
+import ScheduleField from '../components/ScheduleField.vue';
 import ZoneCanvas from '../components/ZoneCanvas.vue';
 import { useCameraPower } from '../composables/useCameraPower';
 import { usePreviews } from '../composables/usePreviews';
-import { edgesCross, overlapShare, polygonArea, type Point } from '../domain/geometry';
+import { edgesCross, overlapShare, polygonArea, toPicture, type Point, type Size } from '../domain/geometry';
 
 const route = useRoute(); const router = useRouter();
 const manage = computed(() => can('Camera.Manage'));
 const behaviors = ref<Behavior[]>([]); const detectors = ref<DetectorCapability[]>([]);
 const catalog = ref<'loading' | 'ready' | 'error'>('loading'); const catalogError = ref('');
+const now = ref(Date.now()); let clock = 0;
 const busy = ref(false); const highlighted = ref('');
 const { busyIds, start } = useCameraPower();
 
@@ -27,9 +30,10 @@ const state = computed(() => cameraState(cameraId.value));
 const zones = computed(() => scenarios.value.filter(item => item.cameraId === cameraId.value));
 const zonesOf = (code: string) => zones.value.filter(item => item.behaviorCode === code);
 const detectorFor = (code: string) => detectors.value.find(item => item.behaviorCode === code);
-const drawn = (item: Scenario) => ({ id: item.id, name: item.zoneId, points: item.zonePolygon as Point[], enabled: item.enabled });
+const drawnOn = (item: Scenario): Size | null => item.frameWidth && item.frameHeight ? { width: item.frameWidth, height: item.frameHeight } : null;
+const drawn = (item: Scenario) => ({ id: item.id, name: item.zoneId, points: toPicture(item.zonePolygon as Point[], drawnOn(item), imageSize), enabled: item.enabled });
 const outside = computed(() => imageSize.width
-  ? zones.value.filter(item => item.zonePolygon.some(([x, y]) => x > imageSize.width || y > imageSize.height)) : []);
+  ? zones.value.filter(item => drawn(item).points.some(([x, y]) => x > imageSize.width || y > imageSize.height)) : []);
 
 // Picture: live while looking, frozen while drawing.
 const imageSize = reactive({ width: 0, height: 0 });
@@ -39,23 +43,26 @@ const still = ref(''); const capturing = ref(false); const pictureNote = ref('')
 const picture = computed(() => editor.value ? still.value : live[cameraId.value]);
 function setStill(url: string) { if (still.value) URL.revokeObjectURL(still.value); still.value = url; }
 
-const draft = reactive({ zoneId: '', seconds: 0, points: [] as Point[] });
+const draft = reactive({ zoneId: '', seconds: 0, schedule: null as Schedule | null, points: [] as Point[] });
 let original = '';
+/** The picture the draft's points belong to; null until known for a zone from before sizes were kept. */
+let draftOn: Size | null = null;
 const dirty = computed(() => !!editor.value && JSON.stringify(draft) !== original);
 const otherZones = computed(() => zones.value.filter(item => item.id !== editor.value?.scenario?.id));
 /** Someone breaking the rule where two active zones meet raises one alert per zone. */
 const clashes = computed(() => !editor.value ? [] : otherZones.value
   .filter(item => item.enabled && item.behaviorCode === editor.value!.behavior.code)
-  .map(item => ({ ...drawn(item), share: overlapShare(draft.points, item.zonePolygon as Point[]) }))
+  .map(drawn).map(item => ({ ...item, share: overlapShare(draft.points, item.points) }))
   .filter(item => item.share > .005));
 const problem = computed(() => {
   if (!draft.zoneId.trim()) return 'Hãy đặt tên vùng.';
   if (otherZones.value.some(item => item.behaviorCode === editor.value?.behavior.code && item.zoneId === draft.zoneId.trim())) return 'Tên này đã dùng cho một vùng khác.';
   if (!Number.isInteger(draft.seconds) || draft.seconds < 1 || draft.seconds > 600) return 'Số giây phải là số nguyên từ 1 đến 600.';
+  if (scheduleProblem(draft.schedule)) return scheduleProblem(draft.schedule);
   if (!still.value) return 'Cần có hình camera trước khi vẽ.';
   if (draft.points.length < 3) return `Cần thêm ${3 - draft.points.length} điểm nữa.`;
   if (polygonArea(draft.points) < 1) return 'Các điểm đang nằm trên một đường thẳng.';
-  if (draft.points.some(([x, y]) => x > imageSize.width || y > imageSize.height)) return 'Vùng vượt ra ngoài hình vì độ phân giải camera đã đổi. Hãy vẽ lại.';
+  if (draft.points.some(([x, y]) => x > imageSize.width || y > imageSize.height)) return 'Vùng vượt ra ngoài hình. Hãy vẽ lại.';
   return '';
 });
 
@@ -76,7 +83,8 @@ async function applyToWorker() {
 }
 const bodyOf = ({ id: _id, ...item }: Scenario, enabled = item.enabled) => ({
   cameraId: item.cameraId, behaviorCode: item.behaviorCode, behaviorVersion: item.behaviorVersion, zoneId: item.zoneId,
-  zonePolygon: item.zonePolygon, zoneMode: item.zoneMode, dwellSeconds: item.dwellSeconds, detectorUrl: item.detectorUrl, enabled });
+  zonePolygon: item.zonePolygon, frameWidth: item.frameWidth, frameHeight: item.frameHeight, zoneMode: item.zoneMode, dwellSeconds: item.dwellSeconds, schedule: item.schedule,
+  detectorUrl: item.detectorUrl, enabled });
 
 async function setEnabled(behavior: Behavior, items: Scenario[], enabled: boolean) {
   busy.value = true;
@@ -125,9 +133,17 @@ function openEditor(behavior: Behavior, scenario: Scenario | null = null) {
   editor.value = { behavior, scenario }; pictureNote.value = '';
   draft.zoneId = scenario?.zoneId || freeName(behavior.code);
   draft.seconds = scenario?.dwellSeconds ?? behaviorText(behavior.code).seconds;
+  draft.schedule = scenario?.schedule ? { ...scenario.schedule, days: [...scenario.schedule.days] } : null;
   draft.points = (scenario?.zonePolygon || []).map(([x, y]) => [x, y] as Point);
-  original = JSON.stringify(draft);
+  original = JSON.stringify(draft); draftOn = scenario && drawnOn(scenario);
   if (isRunning(cameraId.value)) capture();
+}
+function pictureLoaded(width: number, height: number) {
+  Object.assign(imageSize, { width, height });
+  if (!editor.value) return;
+  const untouched = !dirty.value;
+  draft.points = toPicture(draft.points, draftOn, imageSize); draftOn = { width, height };
+  if (untouched) original = JSON.stringify(draft);
 }
 function closeEditor() { editor.value = null; uploaded.value = false; setStill(''); }
 async function mayDiscard() {
@@ -140,7 +156,7 @@ async function save() {
   busy.value = true;
   try {
     const body = { cameraId: cameraId.value, behaviorCode: behavior.code, behaviorVersion: scenario?.behaviorVersion || behavior.version,
-      zoneId: draft.zoneId.trim(), zonePolygon: draft.points, zoneMode: 'ANY', dwellSeconds: draft.seconds, detectorUrl: detectorFor(behavior.code)!.detectorUrl,
+      zoneId: draft.zoneId.trim(), zonePolygon: draft.points, frameWidth: imageSize.width, frameHeight: imageSize.height, zoneMode: 'ANY', dwellSeconds: draft.seconds, schedule: draft.schedule, detectorUrl: detectorFor(behavior.code)!.detectorUrl,
       enabled: scenario?.enabled ?? true };
     if (scenario) await http.put(`/cameraservice/scenarios/${scenario.id}`, body); else await http.post('/cameraservice/scenarios', body);
     closeEditor();
@@ -163,8 +179,8 @@ async function chooseCamera(event: Event) {
 function warnUnload(event: BeforeUnloadEvent) { if (dirty.value) event.preventDefault(); }
 watch(cameraId, () => { imageSize.width = imageSize.height = 0; closeEditor(); });
 onBeforeRouteLeave(mayDiscard);
-onMounted(() => { loadCatalog(); window.addEventListener('beforeunload', warnUnload); });
-onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); closeEditor(); });
+onMounted(() => { loadCatalog(); clock = window.setInterval(() => { now.value = Date.now(); }, 15000); window.addEventListener('beforeunload', warnUnload); });
+onUnmounted(() => { window.clearInterval(clock); window.removeEventListener('beforeunload', warnUnload); closeEditor(); });
 </script>
 
 <template>
@@ -182,7 +198,7 @@ onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); clos
   <div v-else class="layout">
     <section class="picture-card" aria-label="Hình camera">
       <ZoneCanvas v-if="picture" :image="picture" :zones="(editor ? otherZones : zones).map(drawn)" :draft="editor ? draft.points : null" :clashes="clashes" :highlighted="highlighted"
-                  @update:draft="draft.points = $event" @size="(width, height) => { imageSize.width = width; imageSize.height = height; }" />
+                  @update:draft="draft.points = $event" @size="pictureLoaded" />
       <div v-else class="no-picture finder">
         <template v-if="state === 'stopped'"><strong>Camera đang dừng</strong><p>Bật camera để lấy hình.</p>
           <button v-if="manage" type="button" class="btn primary" :disabled="busyIds.length > 0" @click="editor ? startAndCapture() : start(camera)"><i class="pi pi-play" />Bật camera</button></template>
@@ -205,11 +221,12 @@ onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); clos
         <p>Theo dõi: <strong>{{ editor.behavior.nameVi }}</strong></p>
         <label class="field">Tên vùng<input v-model="draft.zoneId" class="input" maxlength="80" placeholder="Ví dụ: Lối đi cửa chính" required /></label>
         <label class="field">Báo sau bao nhiêu giây<input v-model.number="draft.seconds" class="input" type="number" min="1" max="600" step="1" required /><span class="hint">Người phải {{ behaviorText(editor.behavior.code).doing }} đủ số giây này thì mới báo. Số nhỏ báo nhanh hơn nhưng dễ báo cả người chỉ đi ngang.</span></label>
+        <ScheduleField v-model="draft.schedule" />
         <p v-if="behaviorText(editor.behavior.code).drawing" class="muted small">{{ behaviorText(editor.behavior.code).drawing }}</p>
         <div v-if="draft.points.length < 3" class="guide"><strong>Cách vẽ</strong><ol><li>Bấm lên hình để đặt từng góc của vùng.</li><li>Kéo chấm trắng để chỉnh góc.</li><li>Kéo chấm nhỏ giữa cạnh để thêm góc mới.</li></ol></div>
         <div v-if="clashes.length" class="notice critical" role="alert"><i class="pi pi-clone" /><div><strong>Trùng với {{ clashes.map(item => `${item.name} (${Math.max(1, Math.round(item.share * 100))}%)`).join(', ') }}.</strong> Một người vi phạm ở phần sọc đỏ sẽ sinh {{ clashes.length + 1 }} cảnh báo cho cùng một lần. Hãy kéo các vùng tách ra.</div></div>
         <div v-if="edgesCross(draft.points)" class="notice warning" role="alert"><i class="pi pi-exclamation-triangle" /><div>Các cạnh đang cắt nhau nên có chỗ sẽ không được theo dõi. Hãy kéo các góc cho cạnh không chéo.</div></div>
-        <p v-if="uploaded" class="muted small">Bạn đang dùng ảnh có sẵn. Ảnh phải chụp từ chính camera này, cùng góc nhìn và độ phân giải. Ảnh chỉ mở trên máy bạn, không gửi lên máy chủ.</p>
+        <p v-if="uploaded" class="muted small">Bạn đang dùng ảnh có sẵn. Ảnh phải chụp từ chính camera này, cùng góc nhìn và không bị cắt. Ảnh chỉ mở trên máy bạn, không gửi lên máy chủ.</p>
       </div>
       <footer><span class="muted small" role="status">{{ problem || `${draft.points.length} góc, sẵn sàng lưu.` }}</span>
         <button type="button" class="btn" @click="cancel">Hủy</button><button class="btn primary" :disabled="busy || !!problem">{{ busy ? 'Đang lưu…' : clashes.length ? 'Vẫn lưu vùng' : 'Lưu vùng' }}</button></footer>
@@ -227,7 +244,7 @@ onUnmounted(() => { window.removeEventListener('beforeunload', warnUnload); clos
         <p v-else-if="!behavior.isActive" class="line muted">Đang tắt trong <RouterLink v-if="canOpen('Behavior.Read')" class="link" to="/behaviors">Danh mục hành vi</RouterLink><template v-else>danh mục hành vi</template>.</p>
         <ul>
           <li v-for="item in zonesOf(behavior.code)" :key="item.id" @mouseenter="highlighted = item.id" @mouseleave="highlighted = ''">
-            <label class="switch"><input type="checkbox" :checked="item.enabled" :disabled="!manage || busy || (!item.enabled && !detectorFor(behavior.code))" @change="setEnabled(behavior, [item], !item.enabled)" /><span>{{ item.zoneId }}<small class="muted">{{ item.enabled ? 'Đang theo dõi' : 'Đang tắt' }}, báo sau {{ item.dwellSeconds ?? behaviorText(behavior.code).seconds }} giây</small></span></label>
+            <label class="switch"><input type="checkbox" :checked="item.enabled" :disabled="!manage || busy || (!item.enabled && !detectorFor(behavior.code))" @change="setEnabled(behavior, [item], !item.enabled)" /><span>{{ item.zoneId }}<small class="muted">{{ !item.enabled ? 'Đang tắt' : onDuty(item.schedule, now) ? 'Đang theo dõi' : 'Đang ngoài giờ' }}, báo sau {{ item.dwellSeconds ?? behaviorText(behavior.code).seconds }} giây<template v-if="item.schedule"><br />{{ scheduleText(item.schedule) }}</template></small></span></label>
             <span v-if="manage" class="zone-actions"><button v-if="detectorFor(behavior.code)" type="button" class="icon-btn" :aria-label="`Sửa ${item.zoneId}`" title="Sửa vùng" @click="openEditor(behavior, item)"><i class="pi pi-pencil" /></button><button type="button" class="icon-btn" :aria-label="`Xóa ${item.zoneId}`" title="Xóa vùng" :disabled="busy" @click="remove(item)"><i class="pi pi-trash" /></button></span>
           </li>
         </ul>

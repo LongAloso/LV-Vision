@@ -8,6 +8,7 @@ import { cameras } from '../../../core/stores/fleet';
 import StateBlock from '../../../ui/StateBlock.vue';
 import BreakdownList from '../components/BreakdownList.vue';
 import DailyChart from '../components/DailyChart.vue';
+import FalseAlarms from '../components/FalseAlarms.vue';
 import ReportFigures from '../components/ReportFigures.vue';
 import { useReport } from '../composables/useReport';
 import { fullDay, lastDays, periodProblem } from '../domain/report';
@@ -82,6 +83,7 @@ onMounted(async () => {
       <BreakdownList title="Theo mức độ" :rows="report.bySeverity.map(item => ({ key: item.severity, name: severityLabel(item.severity).text, count: item.count }))" />
       <BreakdownList title="Theo trạng thái xử lý" :rows="report.byStatus.map(item => ({ key: item.status, name: alertStatusLabel(item.status).text, count: item.count }))" />
     </div>
+    <FalseAlarms v-if="report.total" :report="report" />
   </div>
 </template>
 

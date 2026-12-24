@@ -70,12 +70,33 @@ class CameraClient:
 
 @unittest.skipIf(MISSING, SKIP_REASON)
 class LiveReadingTests(unittest.TestCase):
+    def test_a_camera_that_shows_nothing_is_reported_while_connected(self):
+        worker = StreamWorker("cam", {"rtspUrl": "x"}, Detector(), CameraClient())
+        threading.Timer(1.0, lambda: (seen.append(worker.counters()["blind"]), worker.stop_event.set())).start()
+        seen = [worker.counters()["blind"]]
+        with mock.patch.multiple("app.streaming.scene", CHECK_SECONDS=.1, BLIND_SECONDS=.3):
+            worker._consume(QueueingCamera(25), 0.1)
+        self.assertEqual([False, True, False], [*seen, worker.counters()["blind"]])
+
     def run_worker(self, camera, detector, seconds, client=None):
         worker = StreamWorker("cam", {"rtspUrl": "x"}, detector, client or CameraClient())
         threading.Timer(seconds, worker.stop_event.set).start()
         worker.scenarios = SCENARIOS
         worker._consume(camera, 0.2)
         return worker
+
+    def test_zones_outside_their_hours_rest_without_a_reconnect(self):
+        resting = {**SCENARIOS[0], "schedule": {"days": [1], "start": "08:00", "end": "09:00"}}
+        worker = StreamWorker("cam", {"rtspUrl": "x", "scenarios": [resting]}, Detector(), CameraClient())
+        monday = 1_797_818_400.0  # 2026-12-21 09:00 in Vietnam: one second earlier the zone is still on
+        clock = iter([monday - 1] * 5 + [monday] * 5 + [monday + 7 * 86400 - 1] * 5)
+        with mock.patch.object(reader.FrameGrabber, "next_frame", side_effect=lambda timeout: (
+                Frame(np.zeros((90, 160, 3), np.uint8), next(clock, None) or worker.stop_event.set() or 0.0))):
+            seen = []
+            with mock.patch.object(worker, "_analyze", side_effect=lambda frame, zones: seen.append(frame.read_at)):
+                worker._consume(QueueingCamera(25), 0.01)
+        self.assertEqual([monday - 1] * 5 + [monday + 7 * 86400 - 1] * 5, seen)
+        self.assertEqual(0, worker.counters()["reconnects"])
 
     def test_slow_ai_still_sees_live_frames(self):
         camera, detector = QueueingCamera(25), Detector(0.5)
@@ -152,17 +173,19 @@ class LiveReadingTests(unittest.TestCase):
 class CameraProblemTests(unittest.TestCase):
     """Plays reconnect attempts without waiting; `waits` holds the pauses in between."""
 
-    def play(self, probes, openings=(), rounds=6):
-        worker = StreamWorker("cam", {"rtspUrl": "rtsp://user:fixture@camera/live"}, Detector(), CameraClient())
+    def play(self, probes, openings=(), rounds=6, **runtime):
+        worker = StreamWorker("cam", {"rtspUrl": "rtsp://user:fixture@camera/live", **runtime}, Detector(), CameraClient())
         self.log, self.waits, self.seen = [], [], []
         probes, openings = iter(probes), iter(openings)
 
-        def probe(_url):
+        def probe(url):
             self.log.append("probe")
+            self.probed = url
             return next(probes)
 
-        def capture(*_):
+        def capture(url, *_):
             self.log.append("open")
+            self.opened = url
             return mock.Mock(isOpened=mock.Mock(return_value=next(openings, False)))
 
         def wait(seconds):
@@ -187,6 +210,14 @@ class CameraProblemTests(unittest.TestCase):
         self.assertEqual([60, 300, 900, 900, 900, 900], self.waits)
         self.assertEqual(["probe"] * 6, self.log)  # one login per try, never a second to open it
         self.assertEqual({"wrong_credentials"}, set(self.seen))
+
+    def test_behind_a_video_gateway_the_camera_itself_is_asked_first(self):
+        # The gateway cannot tell a wrong password from a missing camera, and would repeat it.
+        self.play([None], openings=[True], rounds=1, probeUrl="rtsp://user:fixture@camera/direct")
+        self.assertEqual(("rtsp://user:fixture@camera/direct", "rtsp://user:fixture@camera/live"),
+                         (self.probed, self.opened))
+        self.play(["wrong_credentials"], rounds=1, probeUrl="rtsp://user:fixture@camera/direct")
+        self.assertEqual(["probe"], self.log)
 
     def test_unplugged_camera_is_tried_often(self):
         self.play(["unreachable"] * 6)

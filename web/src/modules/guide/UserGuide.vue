@@ -1,0 +1,84 @@
+<script setup lang="ts">
+/** The guide for a first-time user. Button names here are the ones on the screens: change both together. */
+import { canOpen } from '../../core/auth/session';
+import { blindAdvice } from '../../core/cameraStatus';
+import type { CameraProblem } from '../../core/cameraProblems';
+import { problemText } from '../../core/cameraProblems';
+
+interface Section { id: string; title: string; to?: string; open?: string; permission?: string; steps: string[]; note?: string }
+const sections: Section[] = [
+  { id: 'camera', title: 'Thêm camera', to: '/camera-management', open: 'Mở trang Camera', permission: 'Camera.Manage', steps: [
+    'Chuẩn bị địa chỉ IP của camera và mật khẩu (hoặc mã trên tem dưới đáy camera). Camera phải cùng mạng với máy chủ và đã bật RTSP, có hãng ghi là “Xem trong mạng LAN”.',
+    'Bấm Thêm camera, đặt tên dễ nhớ, chọn hãng, rồi điền địa chỉ IP và mật khẩu.',
+    'Bấm Lưu và thử kết nối. Thường mất 5 đến 15 giây. Xem hình hiện ra có đúng camera bạn muốn không.',
+    'Bấm Vẽ vùng giám sát. Camera có hình nhưng chưa có vùng thì không báo gì.',
+  ] },
+  { id: 'vung', title: 'Vẽ vùng giám sát', to: '/scenarios', open: 'Mở trang Vùng giám sát', permission: 'Camera.Manage', steps: [
+    'Chọn camera, tìm hành vi cần theo dõi và bấm Thêm vùng.',
+    'Bấm lên hình để đặt từng góc. Kéo chấm trắng để chỉnh góc, kéo chấm nhỏ giữa cạnh để thêm góc.',
+    'Ngồi: vẽ trùm cả chỗ ngồi. Khu cấm, ngã và nằm bất động: vẽ sát mặt sàn, chừa giường và ghế dài ra ngoài.',
+    'Chọn số giây trước khi báo. Số nhỏ báo nhanh hơn nhưng dễ báo cả người chỉ đi ngang.',
+    'Chọn giờ giám sát nếu chỉ cần theo dõi vào một số giờ, rồi bấm Lưu vùng. Ngoài giờ đó vùng không báo gì, kể cả khi có người ngã.',
+  ], note: 'Đừng vẽ hai vùng của cùng một hành vi chồng lên nhau: một người sẽ sinh hai cảnh báo.' },
+  { id: 'canh-bao', title: 'Xử lý cảnh báo', to: '/alerts', open: 'Mở trang Cảnh báo', permission: 'Alert.Read', steps: [
+    'Cảnh báo nghiêm trọng hiện thành dải đỏ ở đầu mọi trang và có chuông. Bấm Mở cảnh báo để xem ảnh và clip.',
+    'Bấm Tôi đã xem để người khác biết đã có người lo. Cần người khác làm thì điền tên rồi bấm Giao việc.',
+    'Xong việc thì chọn kết luận và bấm Đóng cảnh báo. Nếu hệ thống báo sai, bấm Báo nhầm: trang Báo cáo thống kê dùng số này để chỉ ra vùng hay báo sai.',
+    'Bấm Ghi việc đã làm để lưu lại cách khắc phục.',
+  ], note: 'Trình duyệt chỉ cho phát chuông sau khi bạn bấm vào trang ít nhất một lần. Bật hoặc tắt chuông ở biểu tượng chuông, góc trên bên phải.' },
+  { id: 'tai-khoan', title: 'Tài khoản và mật khẩu', to: '/users', open: 'Mở trang Người dùng', permission: 'Users.Manage', steps: [
+    'Đổi mật khẩu: bấm tên của bạn ở góc trên bên phải, chọn Đổi mật khẩu. Trên điện thoại, mục này nằm cuối Menu. Mật khẩu dùng quá 90 ngày thì phải đổi khi đăng nhập.',
+    'Mỗi người nên có tài khoản riêng, để biết ai đã xem và xử lý cảnh báo.',
+    'Người quản trị thêm người ở trang Người dùng, và đặt quyền ở trang Vai trò và quyền.',
+    'Ai nghỉ việc thì khóa tài khoản. Người đó bị thoát ra, còn các cảnh báo đã xử lý vẫn giữ nguyên.',
+  ] },
+];
+const problems = (['wrong_credentials', 'wrong_path', 'unreachable'] as CameraProblem[]).map(problemText);
+const troubles = [
+  ...problems.map(item => ({ sign: item.label, advice: item.advice })),
+  { sign: 'Không nhìn thấy gì', advice: blindAdvice },
+  { sign: 'Có hình, chưa có vùng', advice: 'Camera chạy bình thường nhưng chưa theo dõi gì. Hãy vẽ hoặc bật một vùng.' },
+  { sign: 'Ngoài giờ giám sát', advice: 'Các vùng của camera đang ngoài giờ bạn đã chọn. Tới giờ, hệ thống tự theo dõi lại.' },
+  { sign: 'Đang dừng', advice: 'Có người đã dừng camera. Bấm Bật lại trên ô hình.' },
+  { sign: 'Dịch vụ nhận diện không phản hồi', advice: 'Không camera nào được giám sát. Báo ngay cho người quản lý máy chủ, và cử người trông trực tiếp trong lúc chờ.' },
+];
+</script>
+
+<template>
+  <section class="page-head"><div><h1><i class="pi pi-question-circle" aria-hidden="true" />Hướng dẫn sử dụng</h1><p>Các việc thường làm, theo thứ tự từ lúc mới cài.</p></div></section>
+  <div class="card guide">
+    <nav aria-label="Mục lục"><a v-for="item in sections" :key="item.id" :href="`#${item.id}`">{{ item.title }}</a><a href="#mat-hinh">Camera mất hình</a><a href="#gioi-han">Hệ thống chưa làm được gì</a></nav>
+    <section v-for="item in sections" :id="item.id" :key="item.id">
+      <h2>{{ item.title }}</h2>
+      <ol><li v-for="step in item.steps" :key="step">{{ step }}</li></ol>
+      <p v-if="item.note" class="muted">{{ item.note }}</p>
+      <RouterLink v-if="item.to && canOpen(item.permission)" :to="item.to" class="btn small">{{ item.open }}</RouterLink>
+    </section>
+    <section id="mat-hinh">
+      <h2>Camera mất hình</h2>
+      <p>Tìm dòng chữ đang hiện trên ô camera. Hệ thống tự thử kết nối lại, nên sửa xong chỉ cần chờ một lát.</p>
+      <dl><template v-for="item in troubles" :key="item.sign"><dt>{{ item.sign }}</dt><dd>{{ item.advice }}</dd></template></dl>
+    </section>
+    <section id="gioi-han">
+      <h2>Hệ thống chưa làm được gì</h2>
+      <ul>
+        <li>Phát hiện ngã và nằm bất động còn thử nghiệm: <strong>có thể bỏ sót</strong>. Đừng dùng nó thay cho người trông.</li>
+        <li>Người bị che khuất, ở quá xa hoặc trong chỗ quá tối có thể không được nhận ra.</li>
+        <li>Hệ thống chưa gửi cảnh báo ra điện thoại hay email. Phải có người mở trang này.</li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.guide { padding: 6px 18px 20px; line-height: 1.6; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+nav a { color: var(--brand-text); font-weight: 700; }
+section { max-width: 76ch; margin-top: 18px; scroll-margin-top: calc(var(--under) + 50px); }
+h2 { font-size: 1.1rem; margin-bottom: 4px; }
+ol, ul { margin: 0 0 8px; padding-left: 22px; } li { margin: 3px 0; }
+section > p { margin-bottom: 8px; }
+dl { display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 6px 16px; margin: 0; }
+dt { font-weight: 700; } dd { margin: 0; }
+@media (max-width: 720px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 8px; } }
+</style>
