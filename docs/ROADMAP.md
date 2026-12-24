@@ -201,6 +201,7 @@ Bản đầu của tài liệu này định làm `DetectionFallService` và `Det
 | Báo cáo | `ReportService/` :5104 | Tổng quan an toàn, Báo cáo thống kê | Phase 3 |
 | Thông báo | `NotificationService/` :5103 | Chuông + sidebar "Cảnh báo trực tiếp" | Ảnh 5 |
 | Sức khỏe hệ thống | `SystemService/` :5108 | Gom /system/health: service + CPU/RAM/Đĩa/GPU + Redis + PLC | Ảnh 1, 5 |
+| Quản lý model AI | `ModelService/` :5109 | Các bản model, điểm thi, thử trên ảnh, chọn và quay lại bản cũ; sau này thêm bộ ảnh và huấn luyện | Nền tảng phân tích AI |
 | Auth (C# giữ nguyên) | `IdentityService/` :5000 | User, Role, Permission, Nhật ký thao tác | Menu Quản trị |
 
 **Module làm trước (vertical slice): `DetectionPoseService/` + `CameraService/` + `AlertService/`.**
@@ -239,6 +240,7 @@ LV_Vision/
 ├── NotificationService/    # Python :5103 — thông báo live
 ├── SystemService/          # Python :5108 — tình trạng hệ thống
 ├── ReportService/          # Python :5104 — tổng quan, thống kê, xuất Excel
+├── ModelService/           # Python :5109 — các bản model AI
 ├── DetectionPpeService/    # Phase 3, chưa tạo
 ├── ProcessService/         # Phase 4, chưa tạo
 ├── InspectionService/      # Phase 4, chưa tạo
@@ -324,6 +326,7 @@ ApiGateway/
 | `/notificationservice/{everything}` | `notification-service:5103/api/{everything}` | Python Phase 2D |
 | `/systemservice/{everything}` | `system-service:5108/api/{everything}` | Python Phase 2D/5 (ảnh 1+5) |
 | `/reportservice/{everything}` | `report-service:5104/api/{everything}` | Python Phase 3 (khai báo trước cũng được) |
+| `/modelservice/{everything}` | `model-service:5109/api/{everything}` | Quản lý model AI; riêng đường thêm model cho phép file tới 200 MB |
 | `/detect/pose/{everything}` | `detection-pose:8001/{everything}` | Detector khung xương — web test `POST /detect` trực tiếp |
 | `/ws/alerts` (ws GET) | `alert-service:5102/ws/alerts` | Đường dây nóng cảnh báo (FastAPI WebSocket qua Gateway) |
 | `/ws/cameras` (ws GET) | `camera-service:5101/ws/cameras` | Trạng thái camera live (FPS/p50/p95) |
@@ -547,6 +550,7 @@ web/src/
 | Nghiệp vụ Python | inspection-service | 5106 | Python | Giữ kết quả ngoại quan |
 | Nghiệp vụ Python | faceid-service | 5107 | Python | Nhân sự mặt |
 | Nghiệp vụ Python | system-service | 5108 | Python | /system/health (ảnh 1+5) |
+| Nghiệp vụ Python | model-service | 5109 | Python | Các bản model AI |
 | Detector Python | detection-pose | 8001 | Python | Khung xương: ngồi, vùng cấm, ngã, nằm bất động (Phase 2 mẫu) |
 | Detector Python | detection-ppe | 8013 | Python | Mũ/áo/giày/thuốc |
 | Detector Python | detection-vehicle | 8014 | Python | Phương tiện + biển số |
@@ -595,5 +599,6 @@ web/src/
   - [x] `ReportService/` + Tổng quan an toàn + Báo cáo thống kê/XLSX; kiểm qua Gateway và đối chiếu AlertService (2026-10-15).
   - [ ] Vùng cấm, ngã, nằm bất động trong `DetectionPoseService/`: đã viết và chạy được (2026-12-24); còn thử ngã, nằm và người đi trong bóng tối tại phòng thật. `LYING_WRONG_PLACE` chưa làm.
   - [ ] Detector PPE, FaceID và thử ba camera; cần model/dữ liệu thật và hợp đồng nhiều worker trên một camera.
+  - [ ] `ModelService/` + trang Model AI: đã viết và đưa lên (2026-12-24); chưa service nhận diện nào lấy model từ đây.
 - [ ] Phase 4: `process-service` + PLC + `inspection-visual` (ngoại quan riêng) + `recognition-pattern` + `detection-vehicle` + dry-run.
 - [ ] Phase 5: `system-service` full + quota 30 ngày + phân quyền + CI/CD + monitoring.

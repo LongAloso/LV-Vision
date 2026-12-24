@@ -26,6 +26,7 @@ CHECKS = ["CameraService/tests/verify_phase2a.py", "DetectionPoseService/tests/v
           "AlertService/tests/verify_phase2c.py",
           "NotificationService/tests/verify_phase2d.py", "NotificationService/tests/verify_phone.py",
           "ReportService/tests/verify_phase3_reports.py", "SystemService/tests/verify_outside.py",
+          "ModelService/tests/verify_models.py",
           "IdentityService/tests/verify_accounts.py"]
 
 

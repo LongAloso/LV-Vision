@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
 const paths = ['/identityservice', '/cameraservice', '/alertservice', '/notificationservice',
-  '/systemservice', '/reportservice', '/detect', '/ws'];
+  '/systemservice', '/reportservice', '/modelservice', '/detect', '/ws'];
 
 export default defineConfig(({ mode }) => {
   // Set LV_GATEWAY_URL when the gateway is not published on its usual port.

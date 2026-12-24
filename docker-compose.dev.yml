@@ -276,6 +276,25 @@ services:
       identityservice:
         condition: service_healthy
 
+  # ---------- 11b. Quản lý model AI (Python) ----------
+  model-service:
+    build:
+      context: ./ModelService
+    container_name: lv-model-dev
+    restart: unless-stopped
+    environment:
+      <<: [*postgres-url, *python-auth]
+      MODEL_DIR: /data/models
+    expose:
+      - "5109"
+    volumes:
+      - lv_models_dev:/data/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identityservice:
+        condition: service_healthy
+
   # ---------- 12. Chuông và thông báo live (Python, Phase 2D) ----------
   notification-service:
     build:
@@ -345,6 +364,7 @@ volumes:
   lv_sqlserver_dev:
   lv_gateway_config_dev:
   lv_evidence_dev:
+  lv_models_dev:
 
 networks:
   default:

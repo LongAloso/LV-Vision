@@ -10,6 +10,7 @@ const services: Record<string, { name: string; impact: string }> = {
   'alert-service': { name: 'Cảnh báo', impact: 'Không lưu và không xem được cảnh báo.' },
   'report-service': { name: 'Báo cáo', impact: 'Không mở được các trang báo cáo.' },
   'notification-service': { name: 'Thông báo', impact: 'Không có thông báo tức thời trên web.' },
+  'model-service': { name: 'Model AI', impact: 'Không xem và không đổi được model. Camera vẫn được giám sát.' },
   redis: { name: 'Hàng đợi (Redis)', impact: 'Cảnh báo và clip bị chậm hoặc dừng.' },
   postgres: { name: 'Cơ sở dữ liệu', impact: 'Không đọc và không lưu được dữ liệu.' },
 };

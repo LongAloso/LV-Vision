@@ -31,6 +31,13 @@ public class SpcPermissionsTests
     }
 
     [Fact]
+    public void ModelPermissions_Should_BeCanonical_AndStayWithAdministrators()
+    {
+        SpcPermissions.Canonical.Should().Contain(new[] { "Model.Read", "Model.Manage" });
+        SpcPermissions.ModeratorRead.Should().NotContain(x => x.StartsWith("Model.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void OeePermissions_Should_BeCanonical_AndModeratorGetsViewOnly()
     {
         SpcPermissions.Canonical.Should().Contain(new[]

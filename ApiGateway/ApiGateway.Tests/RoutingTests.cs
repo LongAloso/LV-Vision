@@ -21,6 +21,16 @@ public sealed class RoutingTests
     public void NormalIdentityPathsAreNotBlocked(string path)
         => Assert.False(GatewayPathPolicy.IsInternalConfigPath(new PathString(path)));
 
+    [Theory]
+    [InlineData("/modelservice/models", true)]
+    [InlineData("/ModelService/Models/", true)]
+    [InlineData("/modelservice/models/model-1/try", false)]
+    [InlineData("/modelservice/modelsx", false)]
+    [InlineData("/cameraservice/cameras", false)]
+    [InlineData("/", false)]
+    public void OnlyAddingAModelMayExceedTheUsualSize(string path, bool expected)
+        => Assert.Equal(expected, GatewayPathPolicy.MayCarryModelFile(new PathString(path)));
+
     [Fact]
     public void IdentityRoutePreservesTheApiPrefixForLogin()
     {

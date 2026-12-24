@@ -4,7 +4,7 @@
     python scripts/backup.py check <thư mục>    # chỉ thử khôi phục vào cơ sở dữ liệu tạm
     python scripts/backup.py restore <thư mục>  # GHI ĐÈ dữ liệu đang dùng, có hỏi lại
 
-Bản sao KHÔNG có: ảnh và clip minh chứng, file .env. Phải tự cất CAMERA_RTSP_KEY trong .env ở nơi khác:
+Bản sao KHÔNG có: ảnh và clip minh chứng, file model AI (.onnx), file .env. Phải tự cất CAMERA_RTSP_KEY trong .env ở nơi khác:
 mất khóa này thì địa chỉ camera trong bản sao không đọc lại được.
 Mật khẩu cơ sở dữ liệu được đọc bên trong container, không đi qua lệnh này.
 """
@@ -20,7 +20,7 @@ FOLDER = Path(__file__).resolve().parents[1] / "backups"
 CONTAINER = os.getenv("LV_CONTAINER_PATTERN", "lv-{}-dev")
 POSTGRES, SQLSERVER = CONTAINER.format("postgres"), CONTAINER.format("sqlserver")
 USERS_OF_DATA = [CONTAINER.format(name) for name in
-                 ("detection-pose", "alert", "notification", "report", "camera", "identity")]
+                 ("detection-pose", "alert", "notification", "report", "camera", "model", "identity")]
 SQL_DATABASE = "LVVision"
 SQL_FILE = "/var/opt/mssql/data/lv-backup.bak"
 CONFIRM = "KHOI PHUC"

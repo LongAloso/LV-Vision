@@ -26,6 +26,11 @@ const sections: Section[] = [
     'Xong việc thì chọn kết luận và bấm Đóng cảnh báo. Nếu hệ thống báo sai, bấm Báo nhầm: trang Báo cáo thống kê dùng số này để chỉ ra vùng hay báo sai.',
     'Bấm Ghi việc đã làm để lưu lại cách khắc phục.',
   ], note: 'Trình duyệt chỉ cho phát chuông sau khi bạn bấm vào trang ít nhất một lần. Bật hoặc tắt chuông ở biểu tượng chuông, góc trên bên phải.' },
+  { id: 'model', title: 'Model AI', to: '/models', open: 'Mở trang Model AI', permission: 'Model.Read', steps: [
+    'Bấm Thêm model và chọn file .onnx. Ghi rõ model học từ bộ ảnh nào và giấy phép.',
+    'Bấm Thử trên ảnh để xem model khoanh đúng đồ vật không. Ảnh thử không được lưu lại.',
+    'Bấm Chọn bản này khi đã hài lòng. Bản trước vẫn được giữ, bấm Quay lại bản này để dùng lại.',
+  ], note: 'Hiện camera chưa dùng model ở trang này: các hành vi đang có chạy bằng model đi kèm phần mềm.' },
   { id: 'dien-thoai', title: 'Nhận tin trên điện thoại', to: '/phones', open: 'Mở trang Nhận tin trên điện thoại', permission: 'Alert.Manage', steps: [
     'Bấm Thêm người nhận, điền tên, chọn nhận cảnh báo nào và có kèm ảnh hay không, rồi bấm Tạo mã ghép.',
     'Trên điện thoại của người đó, mở Zalo, tìm đúng tên bot đang hiện và nhắn 6 số cho bot. Mã dùng một lần, trong 5 phút.',

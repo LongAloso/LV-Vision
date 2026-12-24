@@ -20,6 +20,8 @@ flowchart LR
   GW --> Noti
   GW --> Report
   GW --> Sys[SystemService]
+  GW --> Model[ModelService]
+  Model --> PG
 ```
 
 ## Cấu trúc đang chạy
@@ -34,6 +36,7 @@ flowchart LR
 | [NotificationService](NotificationService/) | `notification-service` | Thông báo và WebSocket |
 | [ReportService](ReportService/) | `report-service` | Thống kê cảnh báo và xuất Excel |
 | [SystemService](SystemService/) | `system-service` | Tổng hợp trạng thái hệ thống |
+| [ModelService](ModelService/) | `model-service` | Các bản model AI, điểm thi và bản được chọn |
 | [web](web/) | `web` | Giao diện Vue |
 
 Tên thư mục dùng PascalCase theo quy ước mã nguồn. Tên Compose, hostname nội bộ và URL API là hợp đồng runtime riêng; đổi thư mục không đổi các tên đó. Các service của giai đoạn sau chỉ được tạo khi triển khai giai đoạn tương ứng.

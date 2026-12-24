@@ -10,6 +10,8 @@ export const areas: Area[] = [
     read: 'Xem cảnh báo, ảnh, clip và báo cáo', manage: 'Xử lý, đóng, đánh dấu báo nhầm, chọn điện thoại nhận tin' },
   { id: 'Behavior', label: 'Danh mục hành vi', short: 'danh mục hành vi', prefixes: ['Behavior'],
     read: 'Xem các hành vi và thông số', manage: 'Sửa thông số nhận diện' },
+  { id: 'Model', label: 'Model AI', short: 'model AI', prefixes: ['Model'],
+    read: 'Xem các bản model và điểm thi', manage: 'Thêm, thử, chọn và xóa model' },
   { id: 'Users', label: 'Người dùng và vai trò', short: 'tài khoản', prefixes: ['Users', 'Roles'],
     read: 'Xem danh sách tài khoản', manage: 'Thêm, sửa, khóa tài khoản và đặt quyền. Đây là quyền của người quản trị' },
 ];

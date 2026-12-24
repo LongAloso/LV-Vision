@@ -42,7 +42,7 @@ jobs:
           python-version: "3.11"
       - name: Install packages (each service pins its own, so each gets its own environment)
         run: |
-          for service in CameraService AlertService NotificationService ReportService SystemService; do
+          for service in CameraService AlertService NotificationService ReportService SystemService ModelService; do
             python -m venv "$RUNNER_TEMP/$service"
             "$RUNNER_TEMP/$service/bin/pip" install -q -r $service/requirements.txt
           done
@@ -55,7 +55,7 @@ jobs:
                       AlertService/tests/test_created_event.py NotificationService/tests/test_delivery.py \
                       NotificationService/tests/test_pairing.py NotificationService/tests/test_camera_watch.py \
                       ReportService/tests/test_vietnam_days.py SystemService/tests/test_storage_status.py \
-                      SystemService/tests/test_outside.py; do
+                      SystemService/tests/test_outside.py ModelService/tests/test_probe.py ModelService/tests/test_models.py; do
             "$RUNNER_TEMP/${test%%/*}/bin/python" "$test" 2>&1 | tee -a result.txt
           done
           ! grep -q "skipped=" result.txt

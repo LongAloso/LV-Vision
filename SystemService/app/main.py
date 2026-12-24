@@ -25,6 +25,7 @@ SERVICES = {
     "alert-service": "http://alert-service:5102/health",
     "report-service": "http://report-service:5104/health",
     "notification-service": "http://notification-service:5103/health",
+    "model-service": "http://model-service:5109/health",
     "postgres": None,
     "redis": None,
 }

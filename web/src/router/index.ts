@@ -21,6 +21,7 @@ const router = createRouter({
       { path: 'remediations', component: () => import('../modules/remediation/pages/RemediationList.vue'), meta: { title: 'Khắc phục', permission: 'Alert.Read' } },
       { path: 'safety-overview', component: () => import('../modules/reports/pages/SafetyOverview.vue'), meta: { title: 'Tổng quan an toàn', permission: 'Alert.Read' } },
       { path: 'statistics', component: () => import('../modules/reports/pages/StatisticsReport.vue'), meta: { title: 'Báo cáo thống kê', permission: 'Alert.Read' } },
+      { path: 'models', component: () => import('../modules/models/pages/ModelManager.vue'), meta: { title: 'Model AI', permission: 'Model.Read' } },
       { path: 'phones', component: () => import('../modules/phones/pages/PhoneManager.vue'), meta: { title: 'Nhận tin trên điện thoại', permission: 'Alert.Manage' } },
       { path: 'users', component: () => import('../modules/accounts/pages/UserManager.vue'), meta: { title: 'Người dùng', permission: 'Users.Manage' } },
       { path: 'roles', component: () => import('../modules/accounts/pages/RoleManager.vue'), meta: { title: 'Vai trò và quyền', permission: 'Roles.Manage' } },

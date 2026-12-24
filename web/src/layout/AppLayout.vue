@@ -48,7 +48,13 @@ function shortcut(event: KeyboardEvent) {
 }
 let sockets: { stop: () => void }[] = [];
 function signOut() { logout(); router.push('/login'); }
+/** A long row of tabs scrolls inside itself; the current one stays in sight. */
+const strip = ref<HTMLElement | null>(null);
 watch(() => route.path, () => { menuOpen.value = false; });
+watch([() => route.path, strip], async () => {
+  await document.fonts.ready; // the tabs grow when the font arrives
+  strip.value?.querySelector('.router-link-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}, { flush: 'post' });
 onMounted(() => {
   if (canOpen('Alert.Read')) sockets.push(useWebSocket('/ws/alerts', receiveAlert));
   if (canOpen('Camera.Read')) { sockets.push(useWebSocket('/ws/cameras', receiveCamera)); startFleetPolling(); }
@@ -86,7 +92,7 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
       </div>
     </aside>
     <div class="workspace">
-      <nav v-if="currentGroup" class="strip" :aria-label="`Các trang trong ${currentGroup.title}`"><RouterLink v-for="item in currentGroup.items" :key="item.to" :to="item.to"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.label }}</RouterLink></nav>
+      <nav v-if="currentGroup" ref="strip" class="strip" :aria-label="`Các trang trong ${currentGroup.title}`"><RouterLink v-for="item in currentGroup.items" :key="item.to" :to="item.to"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.label }}</RouterLink></nav>
       <main id="main" class="main"><RouterView /></main>
     </div>
     <ChangePassword v-if="changingPassword" :user-name="session.user?.userName || ''" @close="changingPassword = false" @done="changingPassword = false" @signed-out="signOut" />
@@ -122,8 +128,8 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
 .foot i { width: 13px; height: 13px; border-radius: 50%; background: var(--slate); }
 .foot.ok i { background: var(--brand); } .foot.warning i { background: var(--warning-mark); } .foot.critical i { background: var(--critical-mark); }
 .workspace { display: flex; flex-direction: column; min-width: 0; }
-.strip { position: sticky; top: var(--under); z-index: 20; display: flex; flex: none; gap: 4px; padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
-.strip a { display: flex; align-items: center; gap: 9px; height: 37px; padding: 0 13px; border-bottom: 2px solid transparent; color: var(--ink-2); font-size: .95rem; white-space: nowrap; }
+.strip { position: sticky; top: var(--under); z-index: 20; display: flex; flex: none; gap: 4px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--line); }
+.strip a { display: flex; flex: none; align-items: center; gap: 9px; height: 37px; padding: 0 13px; border-bottom: 2px solid transparent; color: var(--ink-2); font-size: .95rem; white-space: nowrap; }
 .strip a:hover { color: var(--ink); }
 .strip a.router-link-active { border-color: var(--brand); color: var(--brand-text); }
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px; }

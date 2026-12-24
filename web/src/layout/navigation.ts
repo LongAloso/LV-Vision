@@ -15,6 +15,7 @@ export const navGroups: { title: string; items: NavItem[] }[] = [
     { label: 'Địa điểm', to: '/places', icon: 'pi-map-marker', permission: 'Camera.Read' },
     { label: 'Vùng giám sát', to: '/scenarios', icon: 'pi-pencil', permission: 'Camera.Read' },
     { label: 'Danh mục hành vi', to: '/behaviors', icon: 'pi-list', permission: 'Behavior.Read' },
+    { label: 'Model AI', to: '/models', icon: 'pi-microchip-ai', permission: 'Model.Read' },
     { label: 'Nhận tin trên điện thoại', to: '/phones', icon: 'pi-mobile', permission: 'Alert.Manage' },
     { label: 'Người dùng', to: '/users', icon: 'pi-users', permission: 'Users.Manage' },
     { label: 'Vai trò và quyền', to: '/roles', icon: 'pi-shield', permission: 'Roles.Manage' },
@@ -26,7 +27,7 @@ export const navGroups: { title: string; items: NavItem[] }[] = [
 /** In the roadmap, with no service behind them yet. */
 export const plannedItems = [
   'Giám sát quy trình', 'Thiết kế quy trình', 'Lịch sử FaceID', 'Nhận dạng nhân viên', 'Kết quả Pattern',
-  'Mẫu Pattern', 'Nền tảng phân tích AI', 'Thiết bị PLC', 'Nhật ký thao tác',
+  'Mẫu Pattern', 'Bộ ảnh và huấn luyện model', 'Thiết bị PLC', 'Nhật ký thao tác',
 ];
 export const tabPaths = ['/cameras', '/alerts', '/remediations'];
 

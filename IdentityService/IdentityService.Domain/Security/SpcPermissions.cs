@@ -42,6 +42,11 @@ public static class SpcPermissions
         public const string Read = "Behavior.Read";
         public const string Manage = "Behavior.Manage";
     }
+    public static class Models
+    {
+        public const string Read = "Model.Read";
+        public const string Manage = "Model.Manage";
+    }
     public static class Oee
     {
         public const string View = "Oee.View";
@@ -72,6 +77,8 @@ public static class SpcPermissions
         Alerts.Manage,
         Behaviors.Read,
         Behaviors.Manage,
+        Models.Read,
+        Models.Manage,
         "Parts.Read",
         "Parts.Manage",
         "Operations.Read",

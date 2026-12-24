@@ -90,6 +90,12 @@ services:
     image: lv-vision-report-service:latest
     pull_policy: never
 
+  model-service:
+    container_name: lv-model-test
+    restart: "no"
+    image: lv-vision-model-service:latest
+    pull_policy: never
+
   system-service:
     container_name: lv-system-test
     restart: "no"

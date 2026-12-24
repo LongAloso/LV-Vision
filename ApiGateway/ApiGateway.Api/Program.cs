@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ApiGateway.Api.Configuration;
 using ApiGateway.Api.Middleware;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using System.IO.Compression;
@@ -160,6 +161,15 @@ app.Use(async (ctx, next) =>
 {
     if (ctx.Connection.RemoteIpAddress is { } clientIp)
         ctx.Request.Headers["X-Forwarded-For"] = clientIp.ToString();
+    await next();
+});
+
+// Model files are larger than the 30 MB every other request is limited to.
+app.Use(async (ctx, next) =>
+{
+    if (GatewayPathPolicy.MayCarryModelFile(ctx.Request.Path)
+        && ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        limit.MaxRequestBodySize = 201L * 1024 * 1024;
     await next();
 });
 

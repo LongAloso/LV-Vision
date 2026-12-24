@@ -214,3 +214,17 @@ Camera mới không tự tạo scenario. Một camera có thể có nhiều scen
 `alert.report_alerts` là phần duy nhất trong dữ liệu của `AlertService` mà `ReportService` được đọc. `AlertService` tạo view này mỗi lần khởi động, gồm đúng 11 cột theo thứ tự: `id`, `detected_at`, `camera_id`, `camera_name`, `place_name`, `behavior_code`, `behavior_name`, `severity`, `status`, `zone_id`, `confidence`. PostgreSQL không cho xóa hay đổi kiểu một cột mà view đang dùng. Cột mới chỉ được thêm vào cuối; đổi view thì sửa cả bài kiểm tra của hai service. Đây là quy ước giữa hai service, chưa phải khóa quyền, vì các service Python còn dùng chung một tài khoản PostgreSQL.
 
 `GET /reportservice/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD&cameraId=&behaviorCode=&severity=` trả `total`, `open`, `critical`, `handled`, `falsePositive`, `daily`, `bySeverity`, `byStatus`, `byBehavior`, `byCamera`. `handled` là số cảnh báo đã có kết luận (`CLOSED` hoặc `FALSE_POSITIVE`); tỉ lệ báo nhầm là `falsePositive / handled`, mỗi dòng của `byBehavior` và `byCamera` cũng có hai số này. File Excel có thêm trang "Báo nhầm". Ngày tính theo **giờ Việt Nam** (`timezone` là `Asia/Ho_Chi_Minh`), hai đầu ngày đều bao gồm; mặc định 30 ngày gần nhất, tối đa 366 ngày. `GET /reportservice/statistics/export` nhận cùng bộ lọc và tải `.xlsx` tối đa 10.000 dòng. Cả hai yêu cầu Bearer JWT còn hiệu lực và `Alert.Read` hoặc `Alert.Manage`. Dữ liệu lấy trực tiếp, chỉ đọc, từ khung nhìn (view) `alert.report_alerts`; FaceID chưa có nguồn sự kiện/model nên không trộn vào cảnh báo hay trả lịch sử giả.
+
+## API quản lý model AI
+
+Đọc cần `Model.Read` hoặc `Model.Manage`, các việc khác cần `Model.Manage`. Chưa service nhận diện nào lấy model từ đây.
+
+| Gọi | Kết quả |
+|---|---|
+| `GET /modelservice/models` | `items` (mọi bản, mới nhất trước trong từng mục đích), `builtIn` (model nằm sẵn trong phần mềm), `maxBytes` |
+| `POST /modelservice/models` | `multipart/form-data`: `file` (.onnx, tối đa 200 MB), `purpose`, `learnedFrom`, `license`, và nếu có `note`, `foundPercent`, `rightPercent` (0–100, do người nhập ghi). Trả 201 |
+| `POST /modelservice/models/{id}/use` | Chọn bản này; bản đang chọn chuyển thành bản cũ. Cũng dùng để quay lại bản cũ. File mất hoặc sai mã kiểm tra thì trả 409 và không đổi gì |
+| `POST /modelservice/models/{id}/try` | `file` (JPG, PNG, WebP, tối đa 15 MB) và `confidence` (0.01–1, mặc định 0.25). Trả `width`, `height`, `ms`, `boxes[]` gồm `name`, `confidence`, `box` `[x1, y1, x2, y2]` theo điểm ảnh gốc. Ảnh không được lưu |
+| `DELETE /modelservice/models/{id}` | 204. Bản đang chọn thì trả 409 |
+
+`state` là `WAITING` (chờ duyệt), `ACTIVE` (đang chọn, mỗi mục đích nhiều nhất một bản) hoặc `RETIRED` (bản cũ). Hai cách viết như "Điện thoại" và "điện thoại" là cùng một mục đích. Lỗi: 409 trùng file, 411 thiếu `Content-Length`, 413 quá lớn, 422 file hoặc thông tin chưa đúng, `message` nói rõ lý do.
