@@ -69,6 +69,40 @@ class DetectorTests(unittest.TestCase):
         # 40 px apart is a quarter of the box's height, but a twelfth of the body's length.
         self.assertEqual(1, len(self.found_lying(self.lying(), self.lying(shift=40))))
 
+    def test_a_turned_close_up_is_read_in_places_of_the_whole_frame(self):
+        lying = {5: (420, 500), 6: (420, 520), 11: (540, 505), 12: (540, 525), 15: (690, 510), 16: (690, 530)}
+        standing = {5: (540, 350), 6: (560, 350), 11: (542, 470), 12: (558, 470), 15: (545, 650), 16: (555, 650)}
+        for clockwise in (False, True):
+            found, shapes = self.close_up(lying, clockwise)
+            self.assertEqual("LYING", found.posture)
+            self.assertEqual([420, 500, 270, 30], found.bbox)
+            self.assertEqual({index: list(spot) for index, spot in lying.items()},
+                             {index: joint for index, joint in enumerate(found.skeleton) if any(joint)})
+            self.assertEqual([(400, 400, 3)], shapes)
+            self.assertIsNone(self.close_up(standing, clockwise)[0])
+
+    def close_up(self, spots, clockwise):
+        frame, shapes = np.zeros((720, 1280, 3), np.uint8), []
+        for index, (x, y) in spots.items():
+            frame[y, x] = index  # find the joints again in whatever picture the model is given
+
+        def predict(picture, _confidence):
+            shapes.append(picture.shape)
+            joints = [[0.0, 0.0, 0.0] for _ in range(17)]
+            for index in spots:
+                (v, u), = np.argwhere(picture[:, :, 0] == index)
+                joints[index] = [u, v, .9]
+            across, down = zip(*[joint[:2] for joint in joints if joint[2]])
+            return types.SimpleNamespace(
+                boxes=types.SimpleNamespace(xyxy=Tensor([[min(across), min(down), max(across), max(down)]]),
+                                            conf=Tensor([.8])),
+                keypoints=types.SimpleNamespace(data=Tensor([joints])))
+        detector = PoseDetector(types.SimpleNamespace(predict=predict))
+        return detector.find_lying(frame, [450, 420, 200, 160], clockwise), shapes
+
+    def test_a_close_up_outside_the_picture_finds_nobody(self):
+        self.assertIsNone(PoseDetector(Model([])).find_lying(np.zeros((72, 128, 3), np.uint8), [900, 900, 9, 9], True))
+
     def test_two_people_are_two_detections(self):
         self.assertEqual([0.48, 0.55], self.scores([person(score=0.48), person(dx=300, score=0.55)]))
 

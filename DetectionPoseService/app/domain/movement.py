@@ -19,6 +19,12 @@ MIN_FALL_DROP = 1.2
 # Someone on their back with the feet towards the camera looks seated, but much lower than
 # anyone sitting on the floor (about half of their standing height).
 MAX_DOWN_HEIGHT = 0.42
+# Folded up on the floor with the head towards the camera: neither flat nor seated, but wider than
+# high, clearly lower than when standing, and down much faster than anyone kneels.
+MAX_FOLDED_HEIGHT = 0.6
+MIN_FOLDED_DROP = 2.0
+# Someone who fell stays about as low as they landed; doing push-ups they rise again and again.
+MAX_FOLDED_RISE = 1.2
 UP_AGAIN_SECONDS = 1.0
 FORGET_SECONDS = 30.0
 STILL_WINDOW = 1.0
@@ -34,6 +40,7 @@ class Movement:
     fallen: bool = False  # came down fast and is still down
     still: bool = False
     moved: bool = False  # at any time since they were first seen; things never do
+    came_down: bool = False  # fast, a moment ago; perhaps only to sit down
 
 
 @dataclass
@@ -46,6 +53,7 @@ class _Person:
     poses: deque[tuple[float, Joints]] = field(default_factory=deque)
     up_since: float | None = None
     fallen: bool = False
+    lowest: float = math.inf  # height in the picture since they fell
     first_centers: list[tuple[float, float]] = field(default_factory=list)
     centers: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=MOVED_PICTURES))
     moved: bool = False
@@ -69,24 +77,39 @@ class Movements:
         person.seen_at = now
         self._remember(person, posture, joints, size, now)
         person.moved = person.moved or self._left_its_place(person, box)
-        down = posture == "LYING" or self._low(person, posture, size)
+        down = posture == "LYING" or self._low(person, posture, size) or self._folded(person, posture, size)
         if down:
             person.up_since = None
             person.fallen = person.fallen or self._dropped(person)
+            person.lowest = min(person.lowest, size[1]) if person.fallen else math.inf
         elif posture != "UNKNOWN":
             person.up_since = now if person.up_since is None else person.up_since
             if now - person.up_since >= UP_AGAIN_SECONDS:
                 person.fallen = False
-        return Movement(person.fallen and down, self._still(person, max(size)), person.moved)
+        return Movement(person.fallen and down, self._still(person, max(size)), person.moved, self._dropped(person))
+
+    def found_on_the_floor(self, track_id: int) -> None:
+        """Someone who came down fast went out of view and was found lying there."""
+        if track_id in self._people:
+            self._people[track_id].fallen = True
 
     def renumber(self, old: int, new: int) -> None:
-        """The tracker gave someone a new number: they keep their memory."""
-        if new not in self._people and old in self._people:
+        """The tracker gave someone a new number: they keep their memory, also when that number
+        was already in use for a moment for a second box around the same person."""
+        if old in self._people:
             self._people[new] = self._people.pop(old)
 
     def _low(self, person: _Person, posture: str, size: tuple[float, float]) -> bool:
         return (posture != "UNKNOWN" and bool(person.heights)
                 and size[1] <= MAX_DOWN_HEIGHT * median(person.heights))
+
+    def _folded(self, person: _Person, posture: str, size: tuple[float, float]) -> bool:
+        width, height = size
+        if (posture == "UNKNOWN" or not person.heights or width <= height
+                or height > MAX_FOLDED_HEIGHT * median(person.heights)):
+            return False
+        return (height <= MAX_FOLDED_RISE * person.lowest if person.fallen
+                else self._dropped(person, MIN_FOLDED_DROP))
 
     def _remember(self, person: _Person, posture: str, joints: Joints, size: tuple[float, float],
                   now: float) -> None:
@@ -114,11 +137,11 @@ class Movements:
         before, now = ([median(axis) for axis in zip(*places)] for places in (person.first_centers, person.centers))
         return math.dist(before, now) >= MIN_MOVED * max(box[2:])
 
-    def _dropped(self, person: _Person) -> bool:
+    def _dropped(self, person: _Person, torsos: float = MIN_FALL_DROP) -> bool:
         if not person.shoulders or not person.torsos:
             return False
         highest = min(y for _, y in person.shoulders)
-        return person.shoulders[-1][1] - highest >= MIN_FALL_DROP * median(person.torsos)
+        return person.shoulders[-1][1] - highest >= torsos * median(person.torsos)
 
     def _still(self, person: _Person, length: float) -> bool:
         now, joints = person.poses[-1]

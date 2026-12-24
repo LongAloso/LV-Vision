@@ -48,14 +48,17 @@ def falling(t, at=10, before=standing, **kwargs):
 
 @unittest.skipIf(MISSING, SKIP_REASON)
 class FallTests(unittest.TestCase):
-    def play(self, scenario, person_at, seconds=30):
-        """`person_at(second)` gives the person in view; returns when each alert was sent."""
+    def play(self, scenario, person_at, seconds=30, close_up=lambda t, clockwise: None):
+        """`person_at(second)` gives who is in view: one person, a list or None; returns when each alert was sent."""
         events, detector = [], mock.Mock()
+        self.looks = []
         worker = StreamWorker("cam", {"rtspUrl": "x"}, detector, mock.Mock())
         with mock.patch.object(detection_pipeline, "publish_behavior", events.append):
             for index in range(seconds * 5):
                 found = person_at(index / 5)
-                detector.infer.return_value = [found] if found else []
+                detector.infer.return_value = found if isinstance(found, list) else [found] if found else []
+                detector.find_lying.side_effect = lambda _image, _box, clockwise, t=index / 5: (
+                    self.looks.append(t), close_up(t, clockwise))[1]
                 worker._analyze(Frame(np.zeros((500, 500, 3), np.uint8), 1_800_000_000.0 + index / 5), [scenario])
         self.events = events
         return [round(event.detectedAt.timestamp() - 1_800_000_000.0, 1) for event in events]
@@ -109,6 +112,18 @@ class FallTests(unittest.TestCase):
         # Counting starts over with the new number, so this comes a second late.
         self.assertEqual([14.8], self.play(FALL, person_at))
 
+    def test_two_boxes_for_the_person_who_fell_do_not_lose_the_fall(self):
+        # Seen on a public clip: for a moment the model draws the legs and the upper body apart.
+        def part(posture, x, y, width, height):
+            return PoseDetection([x, y, width, height], [[0, 0]] * 17, .9, posture, False, None, 0, 180,
+                                 (x + width / 2, y + height / 2))
+
+        def person_at(t):
+            if 11 <= t < 11.2:
+                return [part("LYING", 170, 370, 50, 40), part("OTHER", 260, 370, 50, 48)]
+            return part("LYING", 255, 370, 72, 48) if 11.2 <= t < 11.4 else falling(t)
+        self.assertEqual(1, len(self.play(FALL, person_at)))
+
     def test_someone_else_lying_elsewhere_did_not_fall(self):
         self.assertEqual([13.6], self.play(FALL, lambda t: falling(t) if t < 11.4 else lying(x=20) if t < 12 else
                                            person("LYING", 390, x=400)))
@@ -116,6 +131,36 @@ class FallTests(unittest.TestCase):
     def test_losing_sight_of_someone_who_fell_still_alerts(self):
         self.assertEqual([13.6], self.play(FALL, lambda t: falling(t) if t < 11.4 else None))
         self.assertEqual("LYING", self.events[0].posture)
+
+    def sinking(self, t, after=None):
+        """Comes down fast and is last seen folded up, before anyone could call it lying."""
+        return standing() if t < 10 else person("OTHER", 330) if t < 10.6 else after
+
+    def test_someone_who_came_down_fast_and_vanished_is_searched_for(self):
+        # Found with one of the two turns only: at 10.6 and 11.0.
+        self.assertEqual([14.0], self.play(FALL, self.sinking, close_up=lambda t, clockwise:
+                                           None if clockwise else lying(confidence=.6)))
+        self.assertEqual("LYING", self.events[0].posture)
+        self.assertEqual([10.6, 10.8, 11.0], self.looks)
+
+    def test_found_on_the_floor_and_then_seen_again_is_one_alert(self):
+        self.assertEqual([14.0], self.play(FALL, lambda t: self.sinking(t, lying() if t > 13 else None),
+                                           close_up=lambda t, clockwise: None if clockwise else lying()))
+
+    def test_one_close_up_is_not_enough(self):
+        self.assertEqual([], self.play(FALL, self.sinking, close_up=lambda t, _: lying() if t < 10.7 else None))
+        self.assertEqual((10.6, 13.4), (self.looks[0], self.looks[-1]))  # then the search is given up
+
+    def test_only_people_who_came_down_fast_are_searched_for(self):
+        for person_at in (lambda t: standing() if t < 10 else None,  # walked out of view
+                          lambda t: self.sinking(t, on_ground()),  # sat down and stayed in view
+                          lambda t: self.sinking(t, person("OTHER", 215, x=230))):  # stands there again, new number
+            self.assertEqual([], self.play(FALL, person_at, close_up=lambda *_: lying()))
+            self.assertEqual([], self.looks)
+
+    def test_no_search_without_a_fall_zone(self):
+        self.play(STILL, self.sinking, close_up=lambda *_: lying())
+        self.assertEqual([], self.looks)
 
     def test_losing_sight_of_someone_standing_or_getting_up_is_no_alert(self):
         self.assertEqual([], self.play(FALL, lambda t: standing() if t < 10 else None))
@@ -136,6 +181,33 @@ class FallTests(unittest.TestCase):
             seated = person("SITTING", 380)
             return PoseDetection([175, 350, 90, 60], seated.skeleton, .9, "SITTING", False, None, 0, 0, (200, 400))
         self.assertEqual([13.6], self.play(FALL, low))
+
+    def folded(self, height, width=130, shoulder_y=380):
+        """Seen from the front with the head on the floor: neither flat nor seated, just low and wide."""
+        found = person("OTHER", shoulder_y)
+        return PoseDetection([200 - width // 2, 410 - height, width, height], found.skeleton, .9, "OTHER",
+                             False, None, 0, 180, (200, 400))
+
+    def test_collapsing_towards_the_camera_counts(self):
+        for before in (standing, on_chair):
+            self.assertEqual([13.6], self.play(FALL, lambda t: before() if t < 9 else standing() if t < 10 else
+                                               person("OTHER", 330) if t < 10.59 else self.folded(94)))
+
+    def test_push_ups_are_no_fall(self):
+        # Down and up once every 1.6 s: someone who fell does not rise again and again.
+        def person_at(t):
+            if t < 10.6:
+                return standing() if t < 10 else person("OTHER", 330)
+            return self.folded(64) if (t - 10.6) % 1.6 < .79 else self.folded(100)
+        self.assertEqual([], self.play(FALL, person_at))
+
+    def test_kneeling_or_crouching_quickly_is_no_fall(self):
+        for shape in ((125, 130), (94, 80), (94, 130, 340)):  # still tall, not wider than high, shoulders up
+            self.assertEqual([], self.play(FALL, lambda t: standing() if t < 10 else self.folded(*shape)))
+
+    def test_getting_down_on_hands_and_knees_slowly_is_no_fall(self):
+        self.assertEqual([], self.play(FALL, lambda t: standing() if t < 10 else person("OTHER", 330)
+                                       if t < 13 else self.folded(94)))
 
     def test_sitting_down_on_the_floor_quickly_is_no_fall(self):
         self.assertEqual([], self.play(FALL, lambda t: standing() if t < 10 else

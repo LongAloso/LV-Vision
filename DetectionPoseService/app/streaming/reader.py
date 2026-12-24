@@ -14,7 +14,7 @@ from app.application.detection_pipeline import publish_episode
 from app.application.scenario_runtime import active_scenarios, confirm_seconds, on_duty, target_fps, zone_on
 from app.core.config import settings
 from app.domain.episode import Episodes, Observation
-from app.domain.movement import Movements
+from app.domain.movement import Movement, Movements
 from app.domain.rules import RULES
 from app.domain.tracker import PersonTracker, iou
 from app.domain.zone import Point
@@ -36,6 +36,10 @@ DECODER_THREADS = 2
 MOVEMENT_CONFIDENCE = 0.2
 # The model often loses someone on the floor. Until they are seen getting up they are still there.
 LOST_SECONDS = 10.0
+# Someone who came down fast and is gone from view is looked for this long, once per frame. One
+# close-up in 160 public clips showed a person lying who was not, so it takes two.
+SEARCH_SECONDS = 3.0
+MIN_TIMES_FOUND = 2
 # Pauses between tries, in seconds; the last one repeats. Cameras lock themselves after a few
 # wrong passwords, so a refused password is tried far less often than a missing camera.
 RETRY_PAUSES = (2, 5, 10, 15)
@@ -63,6 +67,8 @@ class StreamWorker:
         self.tracker = PersonTracker(settings.track_new_confidence, VISIBLE_CONFIDENCE)
         self.movements = Movements()
         self.fallen: dict[int, tuple[PoseDetection, float]] = {}
+        # Last clear picture of people who came down fast, when it was, and what searching found.
+        self.sinking: dict[int, tuple[PoseDetection, float, list[PoseDetection | None]]] = {}
         self.episodes: dict[str, Episodes] = {}
         self.anchors: dict[int, Point] = {}
         self.grabber: FrameGrabber | None = None
@@ -199,6 +205,8 @@ class StreamWorker:
         detections = [replace(item, movement=self.movements.update(
             track_id, item.posture if item.confidence >= MOVEMENT_CONFIDENCE else "UNKNOWN",
             item.skeleton, item.bbox, frame.read_at)) for item, track_id in zip(detections, track_ids)]
+        if any(RULES[scenario["behaviorCode"]].counts_when_lost for scenario in scenarios):
+            self._search_for_the_vanished(frame, detections, track_ids)
         lost = self._lost_after_fall(detections, track_ids, frame.read_at)
         self._process_scenarios(frame, detections, track_ids, scenarios, lost)
         judged = time.perf_counter()
@@ -222,6 +230,30 @@ class StreamWorker:
             if old is not None and iou(self.fallen[old][0].bbox, item.bbox) > 0:
                 self.movements.renumber(old, track_id)
                 self.fallen[track_id] = self.fallen.pop(old)
+
+    def _search_for_the_vanished(self, frame: Frame, detections: list[PoseDetection],
+                                 track_ids: list[int | None]) -> None:
+        """Someone who sits down fast stays in view. If the model sees nobody there any more, look closer."""
+        sure = {track_id: item for item, track_id in zip(detections, track_ids)
+                if track_id is not None and item.confidence >= MOVEMENT_CONFIDENCE and item.posture != "UNKNOWN"}
+        for track_id, item in sure.items():
+            self.sinking.pop(track_id, None)
+            if item.movement.came_down and not item.movement.fallen:
+                self.sinking[track_id] = item, frame.read_at, []
+        clear = [item.bbox for item in detections if item.confidence >= VISIBLE_CONFIDENCE]
+        self.sinking = {track_id: entry for track_id, entry in self.sinking.items()
+                        if track_id in sure or frame.read_at - entry[1] <= SEARCH_SECONDS
+                        and not any(iou(entry[0].bbox, box) > 0 for box in clear)}
+        track_id = next((key for key in self.sinking if key not in sure), None)
+        if track_id is None:
+            return
+        last, _, looks = self.sinking[track_id]
+        # The head may point either way, so the two turns take turns.
+        looks.append(self.detector.find_lying(frame.image, last.bbox, clockwise=len(looks) % 2 == 1))
+        if looks[-1] and sum(look is not None for look in looks) >= MIN_TIMES_FOUND:
+            del self.sinking[track_id]
+            self.movements.found_on_the_floor(track_id)
+            self.fallen[track_id] = replace(looks[-1], movement=Movement(fallen=True)), frame.read_at
 
     def _lost_after_fall(self, detections: list[PoseDetection], track_ids: list[int | None],
                          now: float) -> dict[int, PoseDetection]:

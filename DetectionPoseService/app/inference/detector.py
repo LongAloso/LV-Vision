@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import cv2
@@ -12,6 +13,8 @@ from app.inference.model_loader import PoseModel
 
 # Below this a box is only good for keeping track of a known person.
 VISIBLE_CONFIDENCE = 0.4
+# A close-up is this many times as wide and high as the longer side of the person's last box.
+CLOSE_UP = 2.0
 
 
 @dataclass(frozen=True)
@@ -44,20 +47,44 @@ class PoseDetector:
     def infer(self, frame: np.ndarray, polygon: list[Point] | None = None,
               zone_id: str | None = None,
               min_confidence: float = VISIBLE_CONFIDENCE) -> list[PoseDetection]:
-        prediction = self.model.predict(frame, min_confidence)
+        return self._read(self.model.predict(frame, min_confidence), polygon, zone_id)
+
+    def find_lying(self, frame: np.ndarray, box: list[int], clockwise: bool) -> PoseDetection | None:
+        """Look again, closer, for someone lying where `box` was. The model knows upright people best,
+        so the close-up is turned a quarter: whoever lies on the floor then stands."""
+        x, y, width, height = box
+        half = CLOSE_UP * max(width, height) / 2
+        left, top = (max(0, int(middle - half)) for middle in (x + width / 2, y + height / 2))
+        part = frame[top:int(y + height / 2 + half), left:int(x + width / 2 + half)]
+        if not part.size:
+            return None
+        rows, columns = part.shape[:2]
+
+        def back(u: float, v: float) -> Point:
+            return (left + v, top + rows - 1 - u) if clockwise else (left + columns - 1 - v, top + u)
+        turned = cv2.rotate(part, cv2.ROTATE_90_CLOCKWISE if clockwise else cv2.ROTATE_90_COUNTERCLOCKWISE)
+        found = [item for item in self._read(self.model.predict(turned, VISIBLE_CONFIDENCE), None, None, back)
+                 if item.posture == "LYING"]
+        return max(found, key=lambda item: item.confidence, default=None)
+
+    @staticmethod
+    def _read(prediction, polygon: list[Point] | None, zone_id: str | None,
+              place: Callable[[float, float], Point] = lambda x, y: (x, y)) -> list[PoseDetection]:
+        """`place` turns a point of the picture the model saw into a point of the whole frame."""
         if prediction.keypoints is None or prediction.boxes is None:
             return []
         output: list[PoseDetection] = []
         for box, confidence, person_joints in zip(
                 prediction.boxes.xyxy.cpu().numpy(), prediction.boxes.conf.cpu().numpy(),
                 prediction.keypoints.data.cpu().numpy()):
-            x1, y1, x2, y2 = (int(round(float(value))) for value in box)
+            corners = place(float(box[0]), float(box[1])), place(float(box[2]), float(box[3]))
+            (x1, x2), (y1, y2) = (sorted(int(round(value)) for value in axis) for axis in zip(*corners))
             joints: list[Point | None] = []
             skeleton: list[list[int]] = []
             for joint in person_joints:
                 visible = len(joint) < 3 or joint[2] >= 0.3
                 if visible and joint[0] > 0 and joint[1] > 0:
-                    point = (float(joint[0]), float(joint[1]))
+                    point = place(float(joint[0]), float(joint[1]))
                     joints.append(point)
                     skeleton.append([round(point[0]), round(point[1])])
                 else:

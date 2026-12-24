@@ -105,7 +105,7 @@ Mỗi dòng 30 khung hình. "Thấy" là AI chắc chắn từ 0,25 trở lên. 
 | N1 | Công cụ ghi hình đã thử xong; video tự quay để sau |
 | N2 | Xong, chọn mô hình `yolo11s-pose` ở cỡ ảnh 416 (chi tiết ở mục Kết quả) |
 | N3 | Đã viết và có test. Qua camera giả báo đúng sau 30 giây, nhưng đó là hình đứng yên. **Chưa thử với người nằm im thật** |
-| N4 | Đã viết và có test. Đo lại đúng 10 hình/giây như camera thật, người chưa từng gặp: 24/29 (83%), **thấp hơn mức 90%**. Xem "Bổ sung ngày 2026-12-24" |
+| N4 | Đã viết và có test. Đo lại đúng 10 hình/giây như camera thật, người chưa từng gặp: 24/29 (83%), **thấp hơn mức 90%**. Xem "Bổ sung ngày 2026-12-24". Đang làm tiếp ở [kế hoạch nâng nhận ngã](nang-nhan-nga.md) |
 | N5 | Xong: danh mục (mức Nghiêm trọng), màn hình vẽ vùng, mô hình mới. Camera thật chưa có vùng nào cho hai hành vi này |
 | N6 | Đã thử qua camera giả. Còn thử tại phòng |
 
