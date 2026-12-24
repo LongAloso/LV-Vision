@@ -59,6 +59,7 @@ def verify() -> None:
         status, user = call("POST", "/users", person | {"password": first}, admin)
         assert status == 201 and user["roles"] == [body["name"]], (status, user)
         assert call("POST", "/users", person | {"password": first}, admin)[0] == 409, "name already used"
+        assert call("POST", "/auth/register", {})[0] == 404, "only an administrator adds people"
 
         status, token = login(person["userName"], first)
         status, refused = call("GET", "/auth/me", token=token)
@@ -68,6 +69,9 @@ def verify() -> None:
         status, token = login(person["userName"], second)
         assert status == 200 and set(call("GET", "/auth/me", token=token)[1]["permissions"]) == wanted
         assert call("POST", "/users", person, token, confirm=second)[0] == 403, "no right to add people"
+        for path in ("/users?pageSize=5", "/users/lookup", f"/users/{user['id']}"):
+            assert call("GET", path, token=token)[0] == 403, f"no right to see other people: {path}"
+            assert call("GET", path, token=admin)[0] == 200, path
 
         # Changing a role replaces its permissions; its holders sign in again.
         status, _ = call("PUT", f"/roles/{role['id']}", {"permissions": ["Camera.Read"]}, admin)

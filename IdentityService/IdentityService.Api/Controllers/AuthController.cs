@@ -59,13 +59,6 @@ public class AuthController : ControllerBase
         return NoContent();
     }
 
-    [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] RegisterUserRequestDto request, CancellationToken ct)
-    {
-        var user = await _authService.RegisterAsync(request, ct);
-        return Ok(new { user.Id, user.UserName, user.Email });
-    }
-
     [HttpPost("change-password")]
     [Authorize]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequestDto request, CancellationToken ct)

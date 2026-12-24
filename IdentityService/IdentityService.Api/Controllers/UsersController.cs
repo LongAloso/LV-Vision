@@ -29,8 +29,7 @@ public class UsersController : ControllerBase
     }
     /// <summary>Danh sách user (phân trang + sort + search).</summary>
     [HttpGet]
-    //[Authorize(Policy = SpcPermissions.Users.Read)]
-    [Authorize]
+    [Authorize(Policy = SpcPermissions.Users.Read)]
     public async Task<ActionResult<PagedResult<UserDto>>> GetUsers([FromQuery] PagedQuery query,CancellationToken ct)
     {
         var result = await _userService.GetPagedAsync(query, ct);
@@ -142,7 +141,7 @@ public class UsersController : ControllerBase
         return NoContent();
     }
     [HttpGet("lookup")]
-    [Authorize]
+    [Authorize(Policy = SpcPermissions.Users.Read)]
     public async Task<ActionResult<IReadOnlyList<UserLookupDto>>> GetLookups(CancellationToken ct)
     {
         return Ok(await _userService.GetUserLookupsAsync(ct));

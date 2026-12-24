@@ -28,7 +28,7 @@
 - Web đăng nhập qua Gateway `:8888/identityservice/api/auth/login` để lấy JWT; Gateway chuyển tới IdentityService C# :5000 trong mạng Docker.
 - Mọi request tới service Python phải kèm header `Authorization: Bearer <jwt>`.
 - Service Python tự kiểm chữ ký JWT bằng **chung 1 `LV_JWT_KEY`** (xem `.env.example`). JWT Identity hiện không chứa danh sách quyền, và có thể bật quy tắc mỗi tài khoản một phiên (`SingleClientLoginEnabled`, đang tắt); để quyết định `Camera.Read`/`Camera.Manage`, camera-service còn gọi IdentityService nội bộ `/api/auth/me` bằng chính Bearer token. Chỉ kiểm chữ ký JWT sẽ không đủ để áp quyền hiện hành.
-- Tài khoản và vai trò: `/identityservice/api/users`, `/identityservice/api/roles`. Thêm, sửa, xóa phải kèm header `X-Reauth-Password` là mật khẩu của người đang thao tác (sai trả 401 với `code` bắt đầu bằng `reauth`, phiên vẫn còn). Không ai tự khóa, tự xóa hay tự bỏ quyền quản lý tài khoản của mình; vai trò `Admin` không sửa hay xóa được (409). Khóa hoặc đặt lại mật khẩu của người khác thì phiên của họ kết thúc.
+- Tài khoản và vai trò: `/identityservice/api/users`, `/identityservice/api/roles`. Xem danh sách người dùng (kể cả `/users/lookup`) cần quyền `Users.Read` hoặc `Users.Manage`. Không có đường tự đăng ký: chỉ người quản trị thêm được người. Thêm, sửa, xóa phải kèm header `X-Reauth-Password` là mật khẩu của người đang thao tác (sai trả 401 với `code` bắt đầu bằng `reauth`, phiên vẫn còn). Không ai tự khóa, tự xóa hay tự bỏ quyền quản lý tài khoản của mình; vai trò `Admin` không sửa hay xóa được (409). Khóa hoặc đặt lại mật khẩu của người khác thì phiên của họ kết thúc.
 - Service gọi nhau (nội bộ) kèm thêm `X-Internal-Key: <SPC_INTERNAL_API_KEY>`.
 
 ### 1.3 WebSocket (đường dây nóng)

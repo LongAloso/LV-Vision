@@ -21,7 +21,6 @@ public class AuthServiceTests
         out Mock<IRoleRepository> roleRepoMock, 
         out Mock<IValidator<LoginRequestDto>> loginValidatorMock,
         out Mock<IValidator<RefreshTokenRequestDto>> refreshTokenValidatorMock,
-        out Mock<IValidator<RegisterUserRequestDto>> registerValidatorMock,
         out Mock<IValidator<ChangePasswordRequestDto>> changePasswordValidatorMock,
         out Mock<IAuditEventPublisher> auditMock
         )
@@ -33,7 +32,6 @@ public class AuthServiceTests
         roleRepoMock = new Mock<IRoleRepository>();
         loginValidatorMock = new Mock<IValidator<LoginRequestDto>>();
         refreshTokenValidatorMock = new Mock<IValidator<RefreshTokenRequestDto>>();
-        registerValidatorMock = new Mock<IValidator<RegisterUserRequestDto>>();
         changePasswordValidatorMock = new Mock<IValidator<ChangePasswordRequestDto>>();
         auditMock = new Mock<IAuditEventPublisher>();
 
@@ -64,7 +62,6 @@ public class AuthServiceTests
             securitySettings,
             loginValidatorMock.Object,
             refreshTokenValidatorMock.Object,
-            registerValidatorMock.Object,
             changePasswordValidatorMock.Object,
             auditMock.Object
             );
@@ -73,7 +70,7 @@ public class AuthServiceTests
     [Fact]
     public async Task Login_Should_Throw_When_User_Not_Found()
     {
-        var service = BuildService(out var userRepo, out _, out _, out _, out _, out _, out _, out _, out _, out _);
+        var service = BuildService(out var userRepo, out _, out _, out _, out _, out _, out _, out _, out _);
 
         userRepo.Setup(r => r.GetByUserNameOrEmailAsync("id1", default))
             .ReturnsAsync((User?)null);
@@ -89,7 +86,7 @@ public class AuthServiceTests
     [Fact]
     public async Task Login_Should_Throw_When_Password_Invalid()
     {
-        var service = BuildService(out var userRepo, out _, out var hasher, out _, out _, out _, out _, out _, out _, out _);
+        var service = BuildService(out var userRepo, out _, out var hasher, out _, out _, out _, out _, out _, out _);
 
         var user = new User
         {
@@ -117,7 +114,7 @@ public class AuthServiceTests
     public async Task Login_Should_Return_Tokens_When_Valid()
     {
         var service = BuildService(out var userRepo, out var refreshRepo, out var hasher, out var jwt, out var roleRepo, 
-            out var loginValidator, out var refreshTokenValidator, out var registerValidator, out var changePasswordValidator, out _);
+            out var loginValidator, out var refreshTokenValidator, out var changePasswordValidator, out _);
 
         var user = new User
         {

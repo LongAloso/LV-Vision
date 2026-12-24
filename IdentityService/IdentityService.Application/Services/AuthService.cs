@@ -19,7 +19,6 @@ public class AuthService
     private readonly SecuritySettings _security;
     private readonly IValidator<LoginRequestDto> _loginValidator;
     private readonly IValidator<RefreshTokenRequestDto> _refreshTokenValidator;
-    private readonly IValidator<RegisterUserRequestDto> _registerValidator;
     private readonly IValidator<ChangePasswordRequestDto> _changePasswordValidator;
     private readonly IAuditEventPublisher _audit;
 
@@ -33,7 +32,6 @@ public class AuthService
         IOptions<SecuritySettings> securityOptions,
         IValidator<LoginRequestDto> loginValidator,
         IValidator<RefreshTokenRequestDto> refreshTokenValidator,
-        IValidator<RegisterUserRequestDto> registerValidator,
         IValidator<ChangePasswordRequestDto> changePasswordValidator,
         IAuditEventPublisher audit)
     {
@@ -46,7 +44,6 @@ public class AuthService
         _security = securityOptions.Value;
         _loginValidator = loginValidator;
         _refreshTokenValidator = refreshTokenValidator;
-        _registerValidator = registerValidator;
         _changePasswordValidator = changePasswordValidator;
         _audit = audit;
     }
@@ -308,36 +305,6 @@ public class AuthService
                 await _userRepository.UpdateActiveSessionAsync(existing.UserId, null, null, cancellationToken);
             }
         }
-    }
-
-    public async Task<User> RegisterAsync(RegisterUserRequestDto request, CancellationToken cancellationToken = default)
-    {
-        // P3.2: throw on invalid register payload (enforces password policy).
-        await _registerValidator.ValidateAndThrowAsync(request, cancellationToken);
-        
-        var existingByUser = await _userRepository.GetByUserNameAsync(request.UserName, cancellationToken);
-        if (existingByUser is not null)
-            throw new InvalidOperationException("Username already exists.");
-
-        var existingByEmail = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
-        if (existingByEmail is not null)
-            throw new InvalidOperationException("Email already exists.");
-
-        var user = new User
-        {
-            Id = Guid.NewGuid().ToString("N"),
-            UserName = request.UserName,
-            Email = request.Email,
-            PasswordHash = _passwordHasher.HashPassword(request.Password),
-            Roles = new List<string>(),
-            IsActive = true,
-            MustChangePassword = true,
-            PasswordChangedAtUtc = DateTimeOffset.UtcNow,
-            AuthzVersion = 1
-        };
-
-        await _userRepository.CreateAsync(user, cancellationToken);
-        return user;
     }
 
     public async Task<CurrentUserAuthzDto?> GetCurrentUserAsync(string userId, CancellationToken cancellationToken = default)
