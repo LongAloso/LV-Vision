@@ -42,7 +42,7 @@ Mỗi dòng 30 khung hình. "Thấy" là AI chắc chắn từ 0,25 trở lên. 
 | Giả ngã | 6–8 lần, hạ người nhanh xuống **nệm**, nằm yên 5 giây rồi dậy. Không ngã thật |
 | Dễ nhầm | Cúi nhặt đồ, ngồi xổm, buộc dây giày, ngồi bệt, chống đẩy, chui xuống gầm lấy đồ |
 
-- Lưu trong `DetectionSittingService/eval-data/` (git đã bỏ qua), ghi giờ bắt đầu và kết thúc từng động tác. Báo trước cho người có mặt trong phòng.
+- Lưu trong `DetectionPoseService/eval-data/` (git đã bỏ qua), ghi giờ bắt đầu và kết thúc từng động tác. Báo trước cho người có mặt trong phòng.
 - Blocked by: không
 
 ### N2. Chọn cách nhìn người nằm (S)
@@ -58,7 +58,7 @@ Mỗi dòng 30 khung hình. "Thấy" là AI chắc chắn từ 0,25 trở lên. 
 - Cử động đo bằng độ dịch của khớp so với cỡ người, bỏ qua rung nhẹ của AI.
 - Tiêu chí: lần nằm im 60 giây được báo đúng một lần; các động tác dễ nhầm không bị báo; luật ngồi và vùng cấm cho kết quả như cũ.
 - File: `domain/posture.py`, `domain/rules.py`, `domain/episode.py`, `inference/detector.py`, test
-- Kiểm tra: `python -m unittest discover -s tests -p "test_*.py"` trong `DetectionSittingService`
+- Kiểm tra: `python -m unittest discover -s tests -p "test_*.py"` trong `DetectionPoseService`
 - Blocked by: N2
 
 ### N4. Luật "ngã" (M)

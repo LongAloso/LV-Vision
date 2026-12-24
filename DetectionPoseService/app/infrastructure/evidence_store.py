@@ -34,7 +34,7 @@ def save_snapshot(frame, detection: PoseDetection, captured_at: datetime, rule: 
     path = destination / filename
     if not cv2.imwrite(str(path), canvas, [cv2.IMWRITE_JPEG_QUALITY, 88]):
         raise OSError("Không lưu được ảnh minh chứng")
-    return f"/detect/sitting/evidence/{folder}/{filename}"
+    return f"/detect/pose/evidence/{folder}/{filename}"
 
 
 def evidence_file(relative: str) -> Path:

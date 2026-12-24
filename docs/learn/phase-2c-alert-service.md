@@ -17,7 +17,7 @@ JWT được kiểm chữ ký và Identity `/api/auth/me` để lấy quyền hi
 ## 3. Luồng
 
 ```text
-detection-sitting → Redis analytics:events → consumer → PostgreSQL alert.alerts
+detection-pose → Redis analytics:events → consumer → PostgreSQL alert.alerts
                                                ├→ WS /ws/alerts: NewAlert
                                                ├→ notifications:events: lv.alert.created
                                                └→ vision:clip:jobs: lv.clip.requested
@@ -44,7 +44,7 @@ Cursor Redis được lưu ở `alert:analytics:last_id` và `alert:clip:last_id
 | [`verify_phase2c.py`](../../AlertService/tests/verify_phase2c.py) | Tạo dữ liệu thử, gọi detector thật qua Gateway, kiểm DB/API/WS và dọn đúng dữ liệu vừa tạo. |
 | [`SpcPermissions.cs`](../../IdentityService/IdentityService.Domain/Security/SpcPermissions.cs) | Khai báo `Alert.Read/Manage`, `Behavior.Read/Manage` cho Identity. |
 | [`cameras.py`](../../CameraService/app/api/routers/cameras.py) | Runtime nội bộ trả tên camera và địa điểm để tiêu đề cảnh báo có nghĩa. |
-| [`workers/clip_worker.py`](../../DetectionSittingService/app/workers/clip_worker.py) | Luôn báo `lv.clip.done`, kể cả `clipUrl=null` nếu không có frame. |
+| [`workers/clip_worker.py`](../../DetectionPoseService/app/workers/clip_worker.py) | Luôn báo `lv.clip.done`, kể cả `clipUrl=null` nếu không có frame. |
 
 ## 5. Kiến thức liên quan
 
@@ -65,4 +65,4 @@ docker compose -f docker-compose.dev.yml ps
 python AlertService/tests/verify_phase2c.py
 ```
 
-Đã chạy ngày 2026-10-11: service healthy; script qua Gateway kiểm 401/403, danh mục v1→v3, sự kiện v2 vẫn được nhận khi v3 bật, sự kiện bị bỏ qua khi cả mã tắt, filter/chi tiết/ảnh bbox/thông số, `NewAlert`/`AlertUpdate`/`ClipReady`, giao/xác nhận/khắc phục/đóng/đánh dấu sai. Clip từ ảnh thử một lần chuyển `UNAVAILABLE`; script bơm một `lv.clip.done` giả để xác nhận nhánh `READY`. Clip MP4 thật từ RTSP đã được kiểm ở [2B](phase-2b-detection-sitting.md); thử nghiệm 2C này chưa kiểm thời gian phản hồi <2 giây trên camera hiện trường. Script dùng mật khẩu seed Development; nếu đã đổi, đặt `LV_TEST_ADMIN_PASSWORD` và `LV_TEST_MOD_PASSWORD`.
+Đã chạy ngày 2026-10-11: service healthy; script qua Gateway kiểm 401/403, danh mục v1→v3, sự kiện v2 vẫn được nhận khi v3 bật, sự kiện bị bỏ qua khi cả mã tắt, filter/chi tiết/ảnh bbox/thông số, `NewAlert`/`AlertUpdate`/`ClipReady`, giao/xác nhận/khắc phục/đóng/đánh dấu sai. Clip từ ảnh thử một lần chuyển `UNAVAILABLE`; script bơm một `lv.clip.done` giả để xác nhận nhánh `READY`. Clip MP4 thật từ RTSP đã được kiểm ở [2B](phase-2b-detection-pose.md); thử nghiệm 2C này chưa kiểm thời gian phản hồi <2 giây trên camera hiện trường. Script dùng mật khẩu seed Development; nếu đã đổi, đặt `LV_TEST_ADMIN_PASSWORD` và `LV_TEST_MOD_PASSWORD`.

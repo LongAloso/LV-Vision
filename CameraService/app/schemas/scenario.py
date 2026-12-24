@@ -6,6 +6,10 @@ from pydantic import Field, field_validator, model_validator
 from app.schemas.common import ApiModel
 
 
+# One service judges every behaviour that needs body joints, so the AI runs once per frame.
+POSE_DETECTOR = "http://detection-pose:8001/detect"
+
+
 class Schedule(ApiModel):
     """Hours in Vietnamese time. Past midnight belongs to the day it started; equal times are 24 hours."""
     days: list[Annotated[int, Field(ge=1, le=7)]] = Field(min_length=1)  # 1 is Monday
@@ -29,7 +33,7 @@ class ScenarioWrite(ApiModel):
     zone_mode: Literal["ANY", "ALL"] = "ANY"
     dwell_seconds: int | None = Field(default=None, ge=1, le=600)
     schedule: Schedule | None = None
-    detector_url: str = Field(default="http://detection-sitting:8001/detect", pattern=r"^https?://", max_length=500)
+    detector_url: str = Field(default=POSE_DETECTOR, pattern=r"^https?://", max_length=500)
     enabled: bool = True
 
     @field_validator("zone_polygon")

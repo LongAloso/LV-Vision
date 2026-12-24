@@ -7,7 +7,7 @@
 | 0 — Nền tảng | [phase-0-foundation.md](phase-0-foundation.md) | Có code, đã kiểm tra Docker và login |
 | 1 — Gateway | [phase-1-api-gateway.md](phase-1-api-gateway.md) | Có code, 7 test pass; Docker health, login, CORS và chặn ConfigCenter đã kiểm tra |
 | 2A — Camera, địa điểm, kịch bản | [phase-2a-camera-service.md](phase-2a-camera-service.md) | Có code, CRUD/auth/WS đã kiểm tra qua Gateway |
-| 2B — Detector ngồi lối đi | [phase-2b-detection-sitting.md](phase-2b-detection-sitting.md) | Docker healthy; ảnh mẫu, Redis event, RTSP 5 fps, JPEG/MP4 và quyền truy cập đã kiểm chứng; còn cần đánh giá độ chính xác tại site |
+| 2B — Detector ngồi lối đi | [phase-2b-detection-pose.md](phase-2b-detection-pose.md) | Docker healthy; ảnh mẫu, Redis event, RTSP 5 fps, JPEG/MP4 và quyền truy cập đã kiểm chứng; còn cần đánh giá độ chính xác tại site |
 | 2C — Cảnh báo và danh mục | [phase-2c-alert-service.md](phase-2c-alert-service.md) | Docker healthy; API, Redis, WS, version và xử lý cảnh báo đã kiểm qua Gateway |
 | 2D — Web và kết nối toàn luồng | [phase-2d-web-integration.md](phase-2d-web-integration.md) | Build và RTSP/preview ảnh sạch + pose/alert/clip/notification/system đã đạt; còn đối chiếu ảnh 4 màn và camera thật |
 | Tái cấu trúc thư mục service | [repository-microservice-restructure.md](repository-microservice-restructure.md) | Năm service Python ở gốc với tên PascalCase; Compose, web build và bài tích hợp Phase 2A–2D đã đạt |

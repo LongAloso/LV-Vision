@@ -112,7 +112,7 @@ async def verify() -> None:
     mod = login("mod", os.getenv("LV_TEST_MOD_PASSWORD", "Mod@123"))
     assert request("GET", "/notificationservice/notifications")[0] == 401
     assert request("GET", "/systemservice/system/health")[0] == 401
-    assert request("POST", "/detect/sitting/streams/start", {"cameraId": "invalid"}, mod)[0] == 403
+    assert request("POST", "/detect/pose/streams/start", {"cameraId": "invalid"}, mod)[0] == 403
     status, web, mime = request("GET", "/", base=WEB)
     assert status == 200 and mime == "text/html" and b"LV-Vision" in web
     status, health, _ = request("GET", "/systemservice/system/health", token=admin)
@@ -141,7 +141,7 @@ async def verify() -> None:
                    connect(BASE.replace("http", "ws", 1) + "/ws/notifications") as notice_socket:
             await alert_socket.send(json.dumps({"type": "auth", "token": admin}))
             await notice_socket.send(json.dumps({"type": "auth", "token": admin}))
-            status, started, _ = request("POST", "/detect/sitting/streams/start", {"cameraId": camera_id}, admin)
+            status, started, _ = request("POST", "/detect/pose/streams/start", {"cameraId": camera_id}, admin)
             assert status == 200 and started["state"] == "started", (status, started)
             pushed = await next_type(alert_socket, "NewAlert")
             received_at = datetime.now(timezone.utc)
@@ -153,12 +153,12 @@ async def verify() -> None:
             latency = (received_at - datetime.fromisoformat(alert["detectedAt"])).total_seconds()
 
             for _ in range(40):
-                status, preview, mime = request("GET", f"/detect/sitting/streams/{camera_id}/preview", token=mod)
+                status, preview, mime = request("GET", f"/detect/pose/streams/{camera_id}/preview", token=mod)
                 if status == 200:
                     break
                 await asyncio.sleep(0.5)
             assert status == 200 and mime == "image/jpeg" and preview.startswith(b"\xff\xd8")
-            assert request("GET", f"/detect/sitting/streams/{camera_id}/preview")[0] == 401
+            assert request("GET", f"/detect/pose/streams/{camera_id}/preview")[0] == 401
 
             for _ in range(50):
                 status, detail, _ = request("GET", f"/alertservice/alerts/{alert['id']}", token=admin)
@@ -183,7 +183,7 @@ async def verify() -> None:
             print(f"Phase 2D PASS: RTSP preview, alert, MP4, notification WS/inbox, system dashboard, web HTTP; event-to-alert {latency:.2f}s")
     finally:
         if camera_id:
-            request("POST", "/detect/sitting/streams/stop", {"cameraId": camera_id}, admin)
+            request("POST", "/detect/pose/streams/stop", {"cameraId": camera_id}, admin)
             alert_ids = all_alert_ids(camera_id)
         if scenario_id:
             request("DELETE", f"/cameraservice/scenarios/{scenario_id}", token=admin)

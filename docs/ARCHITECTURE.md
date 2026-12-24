@@ -17,13 +17,13 @@
 │  ocelot.json: /identityservice/* → :5000 (C#)               │
 │               /cameraservice/*   → camera-service :5101      │
 │               /alertservice/*    → alert-service :5102      │
-│               /detect/sitting/*  → detection-sitting :8001  │
+│               /detect/pose/*  → detection-pose :8001  │
 │               /ws/alerts         → alert-service :5102      │
 │  + chặn /identityservice/config (nội bộ), /health           │
 └──┬──────────┬────────────┬────────────┬─────────────────────┘
    │          │            │            │
    ▼          ▼            ▼            ▼
-Identity  camera-svc  alert-svc   detection-sitting
+Identity  camera-svc  alert-svc   detection-pose
  :5000     :5101       :5102        :8001
  (C# sẵn)  (Py 2A)     (Py 2C)      (Py 2B)
    │          │            │            │
@@ -48,7 +48,7 @@ Identity  camera-svc  alert-svc   detection-sitting
 | apigateway :8888 | Lễ tân duy nhất, chuyển đường | `ApiGateway/ApiGateway.Api/Program.cs`, `ocelot.json` (GĐ 1) |
 | identityservice :5000 | Cấp thẻ JWT, phân quyền (CÓ SẴN) | Giữ nguyên (GĐ 0 verify) |
 | camera-service :5101 | Sổ camera + kịch bản + vùng; lưu metadata PLC cho Phase 4 | `CameraService/app/` (GĐ 2A đã chạy) |
-| detection-sitting :8001 | Mắt AI ngồi-lối-đi (MẪU) | `DetectionSittingService/app/` (GĐ 2B) |
+| detection-pose :8001 | Mắt AI ngồi-lối-đi (MẪU) | `DetectionPoseService/app/` (GĐ 2B) |
 | alert-service :5102 | Sổ cảnh báo + danh mục + khắc phục | `AlertService/app/` (GĐ 2C) |
 | notification-service :5103 | Chuông + sidebar live | `NotificationService/app/` (GĐ 2D) |
 | system-service :5108 | Gom /system/health (ảnh 1+5) | `SystemService/app/` (GĐ 2D/5) |
@@ -59,8 +59,8 @@ Identity  camera-svc  alert-svc   detection-sitting
 
 ## 3. Luồng 1 cảnh báo đi qua đâu (ví dụ ngồi lối đi)
 
-1. `camera_worker` đọc RTSP Camera 7 (5-10fps) → gửi frame cho `detection-sitting`.
-2. `detection-sitting` chạy YOLO pose → thấy người ngồi trong polygon → lưu JPG vào đĩa/Mongo → hét lên Redis `analytics:events` (khuôn `lv.behavior.detected`, chỉ có URL + bbox, KHÔNG có ảnh thô).
+1. `camera_worker` đọc RTSP Camera 7 (5-10fps) → gửi frame cho `detection-pose`.
+2. `detection-pose` chạy YOLO pose → thấy người ngồi trong polygon → lưu JPG vào đĩa/Mongo → hét lên Redis `analytics:events` (khuôn `lv.behavior.detected`, chỉ có URL + bbox, KHÔNG có ảnh thô).
 3. `alert-service` nghe → lưu Postgres 1 dòng → tự đẩy WebSocket `/ws/alerts` cho bảng cảnh báo, đồng thời gửi `lv.alert.created` để `notification-service` cập nhật chuông qua `/ws/notifications` ở 2D. Mốc ~2s là tiêu chí nghiệm thu, chưa đo trên camera hiện trường.
 4. `alert-service` nhờ cắt clip (Redis `vision:clip:jobs`) → worker cắt xong trả `clipUrl` → panel chi tiết hiện video (hết dòng "Đang cắt clip...").
 5. Người trực bấm Giao + nhập Lý do → `PUT /api/alerts/{id}/assign|close` → WebSocket `AlertUpdate` → dòng đổi trạng thái.

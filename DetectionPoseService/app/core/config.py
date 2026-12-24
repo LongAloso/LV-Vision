@@ -20,7 +20,7 @@ class Settings:
     track_keep_confidence: float
     track_new_confidence: float
     sitting_confirm_seconds: float
-    sitting_repeat_seconds: float
+    repeat_seconds: float
     evidence_cleanup: str
 
 
@@ -40,7 +40,7 @@ settings = Settings(
     track_keep_confidence=float(os.getenv("TRACK_KEEP_CONFIDENCE", "0.15")),
     track_new_confidence=float(os.getenv("TRACK_NEW_CONFIDENCE", "0.5")),
     sitting_confirm_seconds=float(os.getenv("SITTING_CONFIRM_SECONDS", "10")),
-    sitting_repeat_seconds=float(os.getenv("SITTING_REPEAT_SECONDS", "600")),
+    repeat_seconds=float(os.getenv("REPEAT_SECONDS", "600")),
     evidence_cleanup=os.getenv("EVIDENCE_CLEANUP", "list"),
 )
 

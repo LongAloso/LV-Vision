@@ -69,7 +69,7 @@ Người cài đặt thì cần thêm được camera và vẽ được vùng m�
 
 ## Cần backend (ghi lại, không làm ở đây)
 
-- `GET /detect/sitting/streams` nên trả lý do lỗi gần nhất (sai mật khẩu, không tới được máy, sai đường dẫn). Hiện web chỉ đoán được theo thời gian chờ.
+- `GET /detect/pose/streams` nên trả lý do lỗi gần nhất (sai mật khẩu, không tới được máy, sai đường dẫn). Hiện web chỉ đoán được theo thời gian chờ.
 - Dịch vụ nhận diện khởi động lại nên tự chạy lại các camera đang bật.
 - Hai vùng chồng nhau nên gộp thành một cảnh báo theo `trackId`.
 - API báo cáo tính ngày theo UTC, nên cảnh báo từ 0 giờ đến 7 giờ sáng ở Việt Nam rơi vào ngày hôm trước. **Đã sửa ngày 2026-12-23**, giờ tính theo giờ Việt Nam.

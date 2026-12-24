@@ -9,7 +9,7 @@ if not MISSING:
 
     from app.domain.episode import Observation, Episodes
     from app.domain.tracker import PersonTracker
-    from app.inference.detector import SittingDetector
+    from app.inference.detector import PoseDetector
 
 
 class Tensor:
@@ -40,7 +40,7 @@ class Model:
 @unittest.skipIf(MISSING, SKIP_REASON)
 class DetectorTests(unittest.TestCase):
     def scores(self, people):
-        return [item.confidence for item in SittingDetector(Model(people)).infer(None)]
+        return [item.confidence for item in PoseDetector(Model(people)).infer(None)]
 
     def test_one_person_with_two_boxes_is_one_detection(self):
         self.assertEqual([0.55], self.scores([person(score=0.48), person(dx=5, height=410, score=0.55)]))
@@ -60,7 +60,7 @@ class DetectorTests(unittest.TestCase):
             result.boxes.xyxy.values[:, 0], result.boxes.xyxy.values[:, 2] = 60, 560
             return result
         model.predict = wide
-        return SittingDetector(model).infer(None)
+        return PoseDetector(model).infer(None)
 
     def test_someone_flat_on_the_floor_is_lying(self):
         self.assertEqual(["LYING"], [item.posture for item in self.found_lying(self.lying())])
@@ -73,7 +73,7 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual([0.48, 0.55], self.scores([person(score=0.48), person(dx=300, score=0.55)]))
 
     def reports(self, people, seconds=30):
-        detector, tracker, episodes, found = SittingDetector(Model(people)), PersonTracker(), Episodes(), []
+        detector, tracker, episodes, found = PoseDetector(Model(people)), PersonTracker(), Episodes(), []
         for now in (step / 5 for step in range(seconds * 5)):
             seen = detector.infer(None)
             ids = tracker.update([(item.bbox, item.confidence) for item in seen], now)

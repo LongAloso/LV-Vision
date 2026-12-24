@@ -95,6 +95,10 @@ def initialize() -> None:
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE alert.alerts ADD COLUMN IF NOT EXISTS clip_status VARCHAR(20) NOT NULL DEFAULT 'PENDING'"))
+        # The detector was served under /detect/sitting until December 2026.
+        for column in ("snapshot_url", "clip_url"):
+            connection.execute(text(f"UPDATE alert.alerts SET {column} = '/detect/pose/' || substr({column}, "
+                                    f"length('/detect/sitting/') + 1) WHERE {column} LIKE '/detect/sitting/%'"))
     with Session(engine) as session:
         sitting = dict(code="PERSON_SITTING", name_vi="Người đang ngồi", name_en="Person sitting",
                        detect_template="POSTURE_STATE", zone_type="Lối đi")

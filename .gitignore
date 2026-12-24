@@ -34,7 +34,7 @@ IdentityService/IdentityService.Api/appsettings.Development.json
 **/appsettings.*.local.json
 
 # Real camera recordings used for tuning: they show people, never commit them.
-/DetectionSittingService/eval-data/
+/DetectionPoseService/eval-data/
 
 # Database copies hold accounts and camera addresses (scripts/backup.py).
 /backups/

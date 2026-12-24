@@ -34,6 +34,15 @@ class MemoryRedis:
     def set(self, key, value):
         self.keys[key] = value
 
+    def exists(self, key):
+        return int(key in self.keys)
+
+    def renamenx(self, old, new):
+        if new in self.keys:
+            return False
+        self.keys[new] = self.keys.pop(old)
+        return True
+
     def xadd(self, _stream, fields, **_):
         self.messages.append((f"{len(self.messages) + 1}-0", fields))
 
@@ -110,6 +119,14 @@ class ClipWorkerTests(unittest.TestCase):
         """The service has run once, so its position is stored."""
         self.run_until(lambda: self.redis.keys)
 
+    def test_position_stored_under_the_old_service_name_is_kept(self):
+        for name in ("answered", "asked while the service was replaced"):
+            self.redis.xadd("jobs", job(name))
+        self.redis.keys["detection-sitting:clip:last_id"] = "1-0"
+        self.run_until(self.redis.answers, cut=lambda _: "/new.mp4")
+        self.assertEqual([("asked while the service was replaced", "/new.mp4")], self.redis.answers())
+        self.assertEqual(["detection-pose:clip:last_id"], list(self.redis.keys))
+
     @unittest.skipIf(NO_FFMPEG, "needs ffmpeg and ffprobe on PATH")
     def test_clip_is_h264_and_can_be_downloaded(self):
         self.started_before()
@@ -117,7 +134,7 @@ class ClipWorkerTests(unittest.TestCase):
         self.run_until(self.redis.answers)
         (alert_id, url), = self.redis.answers()
         self.assertEqual("a1", alert_id)
-        path = evidence_file(url.removeprefix("/detect/sitting/evidence/"))
+        path = evidence_file(url.removeprefix("/detect/pose/evidence/"))
         probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,pix_fmt,width,height",
                                 "-of", "csv=p=0", str(path)], capture_output=True, text=True)
         self.assertEqual("h264,160,90,yuv420p", probe.stdout.strip())

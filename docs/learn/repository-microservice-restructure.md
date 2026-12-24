@@ -14,9 +14,9 @@ Mỗi chương trình backend giờ có một thư mục riêng ngay ở gốc d
 CameraService/ (mã nguồn) ── build.context ──> image camera-service
                                                 │ Docker DNS: camera-service:5101
 web ──> ApiGateway :8888 ──> CameraService API ─┼─> Postgres
-                                │                └─> DetectionSittingService
+                                │                └─> DetectionPoseService
                                 └─> kịch bản/vùng theo camera
-DetectionSittingService ──> Redis analytics:events ──> AlertService
+DetectionPoseService ──> Redis analytics:events ──> AlertService
 AlertService ──> Redis notifications:events ──> NotificationService ──> web
 SystemService ──> kiểm tra trạng thái các service và dữ liệu minh chứng
 ```
@@ -27,9 +27,9 @@ SystemService ──> kiểm tra trạng thái các service và dữ liệu minh
 
 | File/thư mục | Tác dụng |
 |---|---|
-| `CameraService/`, `DetectionSittingService/`, `AlertService/`, `NotificationService/`, `SystemService/` | Mã nguồn chuyển nguyên vẹn từ `services/` ra gốc; mỗi service có README riêng. |
+| `CameraService/`, `DetectionPoseService/`, `AlertService/`, `NotificationService/`, `SystemService/` | Mã nguồn chuyển nguyên vẹn từ `services/` ra gốc; mỗi service có README riêng. |
 | [`docker-compose.dev.yml`](../../docker-compose.dev.yml) | Năm `build.context` chỉ đến thư mục PascalCase; Compose service ID giữ nguyên. |
-| `CameraService/tests/verify_phase2a.py`, `DetectionSittingService/tests/verify_phase2b.py`, `verify_phase2b_rtsp.py`, `redis_fixture.py`, `AlertService/tests/verify_phase2c.py`, `NotificationService/tests/verify_phase2d.py` | Sáu script đổi repo root từ `parents[3]` thành `parents[2]`. |
+| `CameraService/tests/verify_phase2a.py`, `DetectionPoseService/tests/verify_phase2b.py`, `verify_phase2b_rtsp.py`, `redis_fixture.py`, `AlertService/tests/verify_phase2c.py`, `NotificationService/tests/verify_phase2d.py` | Sáu script đổi repo root từ `parents[3]` thành `parents[2]`. |
 | [`docs/ROADMAP.md`](../ROADMAP.md), [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md), [`docs/API-CONTRACT.md`](../API-CONTRACT.md), `docs/learn/phase-2*.md` | Đường dẫn source, lệnh và sơ đồ nhất quán với cây hiện tại. |
 | [`README.md`](../../README.md), README trong năm service | Bản đồ repo, sở hữu dữ liệu, cấu hình và cách chạy. |
 | [`docs/architecture/microservice-restructure-plan.md`](../architecture/microservice-restructure-plan.md) | Quyết định, phạm vi và biên bản triển khai. |
@@ -47,19 +47,19 @@ Từ gốc repo, chạy:
 
 ```powershell
 docker compose -f docker-compose.dev.yml config --quiet
-docker compose -f docker-compose.dev.yml up -d --build camera-service detection-sitting alert-service notification-service system-service
+docker compose -f docker-compose.dev.yml up -d --build camera-service detection-pose alert-service notification-service system-service
 docker compose -f docker-compose.dev.yml ps
-python -m unittest discover -s DetectionSittingService/tests -p test_geometry.py -v
+python -m unittest discover -s DetectionPoseService/tests -p test_geometry.py -v
 python CameraService/tests/verify_phase2a.py
-python DetectionSittingService/tests/verify_phase2b.py
+python DetectionPoseService/tests/verify_phase2b.py
 python AlertService/tests/verify_phase2c.py
 npm.cmd --prefix web run build
 ```
 
-Kiểm thử RTSP và Phase 2D cần publisher mẫu; xem [bài học Phase 2B](phase-2b-detection-sitting.md) và [Phase 2D](phase-2d-web-integration.md). Khi publisher đã chạy, kiểm tra thêm:
+Kiểm thử RTSP và Phase 2D cần publisher mẫu; xem [bài học Phase 2B](phase-2b-detection-pose.md) và [Phase 2D](phase-2d-web-integration.md). Khi publisher đã chạy, kiểm tra thêm:
 
 ```powershell
-python DetectionSittingService/tests/verify_phase2b_rtsp.py
+python DetectionPoseService/tests/verify_phase2b_rtsp.py
 python NotificationService/tests/verify_phase2d.py
 ```
 

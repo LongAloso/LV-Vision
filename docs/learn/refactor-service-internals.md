@@ -1,4 +1,4 @@
-# Học code — Tái cơ cấu bên trong CameraService và DetectionSittingService
+# Học code — Tái cơ cấu bên trong CameraService và DetectionPoseService
 
 ## 1. Nói dễ hiểu
 
@@ -10,7 +10,7 @@ Microservice là ranh giới triển khai; bên trong mỗi service vẫn cần 
 
 - CameraService vẫn quản lý camera, địa điểm, nhiều vùng kịch bản và trạng thái worker.
 - RTSP vẫn mã hóa trong PostgreSQL và chỉ endpoint nội bộ trả bản rõ.
-- DetectionSittingService vẫn đọc RTSP, chạy pose model, kiểm polygon, lưu evidence và phát `analytics:events`.
+- DetectionPoseService vẫn đọc RTSP, chạy pose model, kiểm polygon, lưu evidence và phát `analytics:events`.
 - Mỗi container detector mặc định giữ tối đa hai camera và buffer frame 30 giây.
 - Các module phẳng cũ như `store.py`, `stream_reader.py`, `detector.py` đã được gỡ sau khi chuyển toàn bộ import sang package chuẩn.
 
@@ -49,18 +49,18 @@ Detection HTTP/stream
 
 Luồng bắt buộc là `Router → Service → Repository → Database`. Service kiểm địa điểm/detector, mã hóa RTSP và quyết định lúc commit; repository chỉ truy vấn ORM.
 
-### DetectionSittingService
+### DetectionPoseService
 
 | Thư mục | Trách nhiệm |
 |---|---|
-| [`api/`](../../DetectionSittingService/app/api) | `/detect`, `/streams` và request/response schema. |
-| [`core/`](../../DetectionSittingService/app/core) | Settings và auth người dùng/internal worker. |
-| [`domain/`](../../DetectionSittingService/app/domain) | Event contract, hình học polygon và heuristic posture thuần. |
-| [`inference/`](../../DetectionSittingService/app/inference) | Nạp model và chuyển output YOLO thành `PoseDetection`. |
-| [`application/`](../../DetectionSittingService/app/application) | Pipeline phát hiện và chọn scenario runtime. |
-| [`streaming/`](../../DetectionSittingService/app/streaming) | Reader, buffer, manager và preview. |
-| [`infrastructure/`](../../DetectionSittingService/app/infrastructure) | Camera client, Redis publisher và evidence store. |
-| [`workers/clip_worker.py`](../../DetectionSittingService/app/workers/clip_worker.py) | Consumer cắt MP4 từ buffer. |
+| [`api/`](../../DetectionPoseService/app/api) | `/detect`, `/streams` và request/response schema. |
+| [`core/`](../../DetectionPoseService/app/core) | Settings và auth người dùng/internal worker. |
+| [`domain/`](../../DetectionPoseService/app/domain) | Event contract, hình học polygon và heuristic posture thuần. |
+| [`inference/`](../../DetectionPoseService/app/inference) | Nạp model và chuyển output YOLO thành `PoseDetection`. |
+| [`application/`](../../DetectionPoseService/app/application) | Pipeline phát hiện và chọn scenario runtime. |
+| [`streaming/`](../../DetectionPoseService/app/streaming) | Reader, buffer, manager và preview. |
+| [`infrastructure/`](../../DetectionPoseService/app/infrastructure) | Camera client, Redis publisher và evidence store. |
+| [`workers/clip_worker.py`](../../DetectionPoseService/app/workers/clip_worker.py) | Consumer cắt MP4 từ buffer. |
 
 ## 5. Kiến thức liên quan
 
@@ -74,20 +74,20 @@ Luồng bắt buộc là `Router → Service → Repository → Database`. Servi
 ## 6. Cách tự kiểm tra
 
 ```powershell
-python -m compileall -q CameraService/app DetectionSittingService/app
-python -m unittest discover -s DetectionSittingService/tests -p "test_*.py" -v
-docker compose -f docker-compose.dev.yml build camera-service detection-sitting
+python -m compileall -q CameraService/app DetectionPoseService/app
+python -m unittest discover -s DetectionPoseService/tests -p "test_*.py" -v
+docker compose -f docker-compose.dev.yml build camera-service detection-pose
 python CameraService/tests/verify_phase2a.py
-python DetectionSittingService/tests/verify_phase2b.py
+python DetectionPoseService/tests/verify_phase2b.py
 ```
 
 Kiểm thêm bằng `rg` rằng không còn import từ đường dẫn cũ `app.store`, `app.stream_reader`, `app.detector`, `app.publisher` hoặc `app.snapshot`.
 
 ### Kết quả kiểm chứng ngày 2026-10-22
 
-- `compileall`: đạt cho toàn bộ `CameraService/app` và `DetectionSittingService/app`.
+- `compileall`: đạt cho toàn bộ `CameraService/app` và `DetectionPoseService/app`.
 - Unit test hình học/posture: 5/5 đạt trên máy host và trong image detector.
-- Docker build từ thư mục thật `LV-Vision`: tạo thành công `lv-vision-camera-service` và `lv-vision-detection-sitting`.
+- Docker build từ thư mục thật `LV-Vision`: tạo thành công `lv-vision-camera-service` và `lv-vision-detection-pose`.
 - Import `app.main` trong container dùng một lần: cả hai service đều đạt; không cần PostgreSQL, Redis hay camera thật ở bước này.
 - Kiểm tra import cũ: không còn người dùng nội bộ; facade cũ đã được gỡ.
 - Recreate hai service trên stack `lv-vision`: cả hai container healthy, log không có traceback.

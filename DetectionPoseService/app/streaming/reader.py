@@ -18,7 +18,7 @@ from app.domain.movement import Movements
 from app.domain.rules import RULES
 from app.domain.tracker import PersonTracker, iou
 from app.domain.zone import Point
-from app.inference.detector import VISIBLE_CONFIDENCE, PoseDetection, SittingDetector
+from app.inference.detector import VISIBLE_CONFIDENCE, PoseDetection, PoseDetector
 from app.infrastructure.camera_client import CameraServiceClient
 from app.infrastructure.stream_probe import UNKNOWN, WRONG_CREDENTIALS, camera_problem
 from app.streaming.buffer import FrameBuffer
@@ -43,7 +43,7 @@ REFUSED_PAUSES = (60, 300, 900)
 
 
 class StreamWorker:
-    def __init__(self, camera_id: str, runtime: dict, detector: SittingDetector,
+    def __init__(self, camera_id: str, runtime: dict, detector: PoseDetector,
                  camera_client: CameraServiceClient) -> None:
         self.camera_id = camera_id
         self.runtime = runtime
@@ -105,7 +105,7 @@ class StreamWorker:
                 "retryInSec": max(0, round(self.next_try_at - time.monotonic())) if self.problem else None}
 
     def update_status(self, fps: float, p50: float, p95: float, active: bool) -> None:
-        worker_id = f"sitting-{os.getenv('HOSTNAME', 'worker')}" if active else None
+        worker_id = f"pose-{os.getenv('HOSTNAME', 'worker')}" if active else None
         try:
             self.camera_client.update_status(self.camera_id, {
                 "fps": round(fps, 1), "p50Ms": round(p50, 1), "p95Ms": round(p95, 1),
@@ -253,7 +253,7 @@ class StreamWorker:
                 detections = [*(item for item, _ in kept), *lost.values()]
                 track_ids = [*(track_id for _, track_id in kept), *lost]
             episodes = self.episodes.setdefault(scenario["id"], Episodes(
-                repeat_seconds=settings.sitting_repeat_seconds))
+                repeat_seconds=settings.repeat_seconds))
             episodes.confirm_seconds = confirm_seconds(scenario)
             polygon = zone_on(scenario, frame.image.shape[1], frame.image.shape[0])
             reports = episodes.update([Observation(

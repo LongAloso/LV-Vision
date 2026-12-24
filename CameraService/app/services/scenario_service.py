@@ -6,10 +6,9 @@ from sqlalchemy.orm import Session
 from app.infrastructure.db.models import Scenario
 from app.infrastructure.db.repositories import cameras, scenarios
 from app.schemas import Page, ScenarioRead, ScenarioWrite
+from app.schemas.scenario import POSE_DETECTOR
 
 
-# One service judges every behaviour that needs body joints, so the AI runs once per frame.
-POSE_DETECTOR = "http://detection-sitting:8001/detect"
 DEFAULT_DETECTORS = dict.fromkeys(
     ("PERSON_SITTING", "RESTRICTED_AREA", "FALL", "LYING_MOTIONLESS"), POSE_DETECTOR)
 

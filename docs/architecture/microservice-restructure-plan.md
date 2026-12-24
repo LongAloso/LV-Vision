@@ -9,7 +9,7 @@ Năm service Python đã có được chuyển ra gốc repository, ngang cấp 
 | Trước | Hiện tại | Compose/DNS giữ nguyên |
 |---|---|---|
 | `services/camera-service/` | `CameraService/` | `camera-service` |
-| `services/detection-sitting/` | `DetectionSittingService/` | `detection-sitting` |
+| `services/detection-pose/` | `DetectionPoseService/` | `detection-pose` |
 | `services/alert-service/` | `AlertService/` | `alert-service` |
 | `services/notification-service/` | `NotificationService/` | `notification-service` |
 | `services/system-service/` | `SystemService/` | `system-service` |
@@ -28,7 +28,7 @@ Compose service ID, hostname, port, Gateway route, môi trường, Postgres/SQL 
 ## Kiểm chứng
 
 - `docker compose -f docker-compose.dev.yml config --quiet`: đạt.
-- `docker compose -f docker-compose.dev.yml up -d --build camera-service detection-sitting alert-service notification-service system-service`: năm image build thành công; các service đạt Docker healthcheck.
+- `docker compose -f docker-compose.dev.yml up -d --build camera-service detection-pose alert-service notification-service system-service`: năm image build thành công; các service đạt Docker healthcheck.
 - Năm unit test hình học, web build, Phase 2A/2B/2C, RTSP 2B và Phase 2D đều đạt sau di chuyển. Chi tiết và lệnh: [bài học tái cấu trúc](../learn/repository-microservice-restructure.md).
 
 Vì repository làm việc hiện tại không có `.git`, không thể xác nhận rename detection hoặc tạo commit bằng Git tại đây. Nội dung di chuyển được kiểm tra qua cây file và Docker build.

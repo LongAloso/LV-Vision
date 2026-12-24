@@ -8,7 +8,7 @@ Monorepo giám sát camera và cảnh báo hành vi. [ROADMAP](docs/ROADMAP.md) 
 
 ```mermaid
 flowchart LR
-  Cam[Camera RTSP] --> Det[DetectionSittingService]
+  Cam[Camera RTSP] --> Det[DetectionPoseService]
   Det -->|Redis Streams| Alert[AlertService]
   Alert -->|Redis Streams| Noti[NotificationService]
   Alert --> PG[(PostgreSQL)]
@@ -29,7 +29,7 @@ flowchart LR
 | [ApiGateway](ApiGateway/) | `apigateway` | Cổng API Ocelot, port 8888 |
 | [IdentityService](IdentityService/) | `identityservice` | Đăng nhập, JWT và phân quyền |
 | [CameraService](CameraService/) | `camera-service` | Camera, địa điểm, kịch bản và vùng |
-| [DetectionSittingService](DetectionSittingService/) | `detection-sitting` | Phát hiện ngồi trong vùng giám sát |
+| [DetectionPoseService](DetectionPoseService/) | `detection-pose` | Phát hiện ngồi trong vùng giám sát |
 | [AlertService](AlertService/) | `alert-service` | Cảnh báo, danh mục hành vi và khắc phục |
 | [NotificationService](NotificationService/) | `notification-service` | Thông báo và WebSocket |
 | [ReportService](ReportService/) | `report-service` | Thống kê cảnh báo và xuất Excel |

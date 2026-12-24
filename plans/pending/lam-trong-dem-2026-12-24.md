@@ -18,7 +18,7 @@
 
 - Tìm nguyên nhân bỏ sót và sửa luật **chỉ dựa trên người 1 và 2**; người 3 và 4 chỉ dùng để kiểm tra.
 - Đạt khi: trên người 1 và 2 bắt được nhiều hơn hoặc bằng, ít phụ thuộc cách lấy hình hơn, và báo nhầm không nhiều hơn 1/81. Không đạt thì giữ luật cũ.
-- File: `DetectionSittingService/app/domain/movement.py`, `app/domain/posture.py`, `app/streaming/reader.py`, test
+- File: `DetectionPoseService/app/domain/movement.py`, `app/domain/posture.py`, `app/streaming/reader.py`, test
 - Kiểm tra: `python -m unittest discover -s tests -p "test_*.py"` và chạy lại các đoạn quay cũ của phòng
 - Blocked by: không
 

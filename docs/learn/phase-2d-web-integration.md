@@ -14,7 +14,7 @@ Trang web là bàn trực ban. **Giám sát camera** chỉ xem ảnh mới nhấ
 ## 3. Luồng
 
 ```text
-Camera RTSP → worker detection-sitting → analytics:events → alert-service → PostgreSQL
+Camera RTSP → worker detection-pose → analytics:events → alert-service → PostgreSQL
                                          ↘ ảnh/clip       ↘ /ws/alerts
 alert-service → notifications:events → notification-service → /ws/notifications
 web → Gateway :8888 → camera/alert/notification/system/detector API
@@ -30,11 +30,11 @@ Thêm thiết bị: `POST /cameraservice/cameras` → chuyển sang màn kịch 
 | `web/src/modules/cameras/pages/CameraMonitor.vue` | Lưới ảnh mới nhất, FPS, cảnh báo trực tiếp, nút bắt đầu/dừng và nhãn trạng thái pose. |
 | `web/src/modules/cameras/pages/CameraManagement.vue` | Form thêm/sửa, nút xóa có xác nhận, dừng worker trước khi xóa. |
 | `web/src/modules/cameras/pages/ScenarioManager.vue` | Chọn hành vi theo camera, bật/tắt nhiều vùng; lấy khung hình sạch, nhấp/thả các điểm tùy ý và kéo đỉnh để chỉnh đa giác. |
-| `DetectionSittingService/app/snapshot.py`, `app/stream_reader.py`, `app/routers/streams.py` | Tạo preview pose/vùng cho giám sát; giữ ảnh gốc riêng cho clip và form vẽ vùng. |
+| `DetectionPoseService/app/snapshot.py`, `app/stream_reader.py`, `app/routers/streams.py` | Tạo preview pose/vùng cho giám sát; giữ ảnh gốc riêng cho clip và form vẽ vùng. |
 | `web/src/core/api/http.ts`, `core/auth/session.ts` | Gắn JWT vào API; tải preview như blob vì ảnh cần xác thực. |
 | `CameraService/app/routers/cameras.py` | Lưu thiết bị, `PATCH` từng trường, không trả URL RTSP có thể chứa mật khẩu. |
 | `CameraService/app/routers/scenarios.py` | Lưu vùng theo camera và chỉ nhận hành vi có detector thực sự. |
-| `DetectionSittingService/app/stream_reader.py` | Cho phép preview không có kịch bản; chỉ xử lý các vùng `PERSON_SITTING`. |
+| `DetectionPoseService/app/stream_reader.py` | Cho phép preview không có kịch bản; chỉ xử lý các vùng `PERSON_SITTING`. |
 | `NotificationService/app/store.py`, `main.py`, `live.py` | Hộp thư, trạng thái đọc riêng mỗi tài khoản và WebSocket. |
 | `SystemService/app/main.py` | Gom chỉ số vận hành cho màn sức khỏe. |
 | `CameraService/tests/verify_phase2a.py` | Kiểm tra camera không có kịch bản mặc định, nhiều vùng, cập nhật và xóa dây chuyền. |
@@ -43,7 +43,7 @@ Thêm thiết bị: `POST /cameraservice/cameras` → chuyển sang màn kịch 
 ## 5. Kiến thức liên quan
 
 - **Polygon** là danh sách tọa độ đỉnh `[x,y]` theo kích thước ảnh gốc. Người dùng chọn số điểm tùy ý (ít nhất ba), kéo từng điểm để sửa. Ảnh tải lên chỉ ở trình duyệt, không gửi lên server. Ảnh phải lấy từ đúng camera, cùng độ phân giải với luồng hiện dùng để tránh lệch vùng.
-- **Hai kiểu preview**: `/detect/sitting/streams/{id}/preview` là ảnh giám sát có pose và vùng khi bật detector; thêm `?overlay=false` lấy ảnh sạch để vẽ. Không có người được model nhận ra thì không có xương để vẽ.
+- **Hai kiểu preview**: `/detect/pose/streams/{id}/preview` là ảnh giám sát có pose và vùng khi bật detector; thêm `?overlay=false` lấy ảnh sạch để vẽ. Không có người được model nhận ra thì không có xương để vẽ.
 - **`enabled`** cho phép giữ vùng đã vẽ khi tắt hành vi. Tích lại không cần vẽ lại. Mỗi vùng là một bản ghi kịch bản.
 - Detector `PERSON_SITTING` hiện xử lý `zoneMode=ANY`; form không cho chọn `ALL` vì pipeline chưa thực hiện chế độ đó.
 - **WebSocket** đẩy thay đổi. Khi mất kết nối, giao diện vẫn có thể tải lại API để khôi phục trạng thái.
@@ -56,7 +56,7 @@ Thêm thiết bị: `POST /cameraservice/cameras` → chuyển sang màn kịch 
 docker compose -f docker-compose.dev.yml up -d --build
 npm.cmd --prefix web run build
 python CameraService/tests/verify_phase2a.py
-python DetectionSittingService/tests/verify_phase2b_rtsp.py  # cần publisher RTSP mẫu
+python DetectionPoseService/tests/verify_phase2b_rtsp.py  # cần publisher RTSP mẫu
 python NotificationService/tests/verify_phase2d.py
 ```
 

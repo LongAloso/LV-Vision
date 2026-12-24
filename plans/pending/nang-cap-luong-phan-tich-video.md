@@ -165,7 +165,7 @@ Mô phỏng ngày 2026-12-23: bộ xương 3D đơn giản, chiếu qua camera �
 
 | Tư thế | Báo "ngồi" | Nhận xét |
 |---|---|---|
-| Ngồi ghế | 33/39 | Bỏ sót khi quay mặt thẳng vào camera. Dự án đã gặp đúng lỗi này với ảnh `seated-worker-frontal.png` (ghi trong `docs/learn/phase-2b-detection-sitting.md`) |
+| Ngồi ghế | 33/39 | Bỏ sót khi quay mặt thẳng vào camera. Dự án đã gặp đúng lỗi này với ảnh `seated-worker-frontal.png` (ghi trong `docs/learn/phase-2b-detection-pose.md`) |
 | Ngồi bệt duỗi chân | 0/39 | Bỏ sót hoàn toàn |
 | Ngồi xổm | 37/39 | Tính là ngồi. Đúng hay sai tùy nghiệp vụ, xem Q6 |
 | Đứng, cúi nhặt đồ | 0/78 | Đúng |
@@ -225,7 +225,7 @@ Kích cỡ: S = 1–2 file, M = 3–5 file.
 #### 1.1 Đo mốc hiện tại (S)
 - Đếm cảnh báo trong 5 phút với luồng mẫu; ghi độ trễ khung hình; mở một clip bằng Chrome.
 - Ghi kết quả vào mục "Số đo" cuối file này.
-- Kiểm tra: `python DetectionSittingService/tests/verify_phase2b_rtsp.py`
+- Kiểm tra: `python DetectionPoseService/tests/verify_phase2b_rtsp.py`
 - Blocked by: không
 
 #### 1.2 Tách luồng đọc camera (M)
@@ -234,7 +234,7 @@ Kích cỡ: S = 1–2 file, M = 3–5 file.
 - Theo mẫu `/v1/health` của QOVA, `GET /streams` trả thêm: khung vào, đã phân tích, bỏ, số lần nối lại, thời gian từng bước.
 - Tiêu chí: giả lập AI mất 500 ms với camera 25 fps, tuổi khung hình đưa vào AI luôn dưới 200 ms.
 - File: `streaming/reader.py`, `streaming/latest_frame.py` (mới), `application/detection_pipeline.py`, `tests/test_latest_frame.py` (mới)
-- Kiểm tra: `python -m unittest discover -s DetectionSittingService/tests -p "test_*.py"`
+- Kiểm tra: `python -m unittest discover -s DetectionPoseService/tests -p "test_*.py"`
 - Blocked by: 1.1
 
 #### 1.3 Theo dõi người (S)
@@ -261,7 +261,7 @@ Kích cỡ: S = 1–2 file, M = 3–5 file.
 - Ghi clip H.264 bằng FFmpeg. Nhớ vị trí đã xử lý trong Redis thay cho `$`. Lỗi vẫn trả `lv.clip.done` với `clipUrl: null`.
 - Tiêu chí: `ffprobe` báo `h264`; khởi động lại giữa chừng không còn cảnh báo kẹt "Đang cắt clip".
 - File: `workers/clip_worker.py`, `Dockerfile`, `tests/verify_phase2b_rtsp.py`
-- Kiểm tra: `python DetectionSittingService/tests/verify_phase2b_rtsp.py`
+- Kiểm tra: `python DetectionPoseService/tests/verify_phase2b_rtsp.py`
 - Blocked by: 1.1
 
 **Điểm dừng:** bạn thử với camera thật và quay video cho Giai đoạn 1B. Đây cũng là phần còn thiếu để đóng Phase 2D trong ROADMAP.
@@ -275,8 +275,8 @@ Kích cỡ: S = 1–2 file, M = 3–5 file.
 - **Video thường ngày:** ít nhất một ca 8 giờ mỗi camera để đếm báo sai. Vài chục phút không đủ để biết mỗi ngày báo sai mấy lần.
 - **Công cụ:** chạy mô hình một lần, lưu khớp xương ra file, rồi chấm lại luật và bộ theo dõi trong vài giây. Báo số bắt được, bỏ sót, báo sai, báo trùng, đổi số người. Chia video thành phần để chỉnh và phần khóa để kiểm tra, không trộn cùng camera cùng ngày.
 - Video có hình người: lưu ngoài git, giới hạn người xem, báo cho người được quay.
-- File: `DetectionSittingService/tools/evaluate.py` (mới), `tests/test_evaluate.py` (mới), `.gitignore`
-- Kiểm tra: `python DetectionSittingService/tools/evaluate.py --help` và lệnh unittest ở 1.2
+- File: `DetectionPoseService/tools/evaluate.py` (mới), `tests/test_evaluate.py` (mới), `.gitignore`
+- Kiểm tra: `python DetectionPoseService/tools/evaluate.py --help` và lệnh unittest ở 1.2
 - Blocked by: 1.4, có video
 
 #### 1.7 Chọn mô hình, cỡ ảnh và ngưỡng (S)
@@ -299,7 +299,7 @@ Kích cỡ: S = 1–2 file, M = 3–5 file.
 
 ### Giai đoạn 2: Tự chạy lại, không đầy ổ đĩa
 
-**Đạt khi:** `docker compose restart detection-sitting` xong, camera đang giám sát tự chạy lại trong 30 giây.
+**Đạt khi:** `docker compose restart detection-pose` xong, camera đang giám sát tự chạy lại trong 30 giây.
 
 #### 2.1 Nhớ ý định của người dùng (M): đã xong ngày 2026-12-23, làm khác bản dưới, xem "Tự chạy lại và sai mật khẩu"
 - Thêm cột `monitoring_enabled` (mặc định `false`), tách khỏi `is_active`. Bấm Bắt đầu/Dừng sẽ cập nhật cột này. API web giữ nguyên.
@@ -508,7 +508,7 @@ Từ máy chủ:   CameraService ──► bản sao cấu hình trên Jetson
 
 ### Luật ngồi mới, làm sớm một phần của 1.8 (2026-12-23)
 
-Video 5 phút từ camera thật, 1.843 khung, gắn nhãn bằng mắt theo từng giây. Bỏ qua các giây chuyển tư thế. Video và nhãn nằm trong `DetectionSittingService/eval-data/`, Git bỏ qua.
+Video 5 phút từ camera thật, 1.843 khung, gắn nhãn bằng mắt theo từng giây. Bỏ qua các giây chuyển tư thế. Video và nhãn nằm trong `DetectionPoseService/eval-data/`, Git bỏ qua.
 
 | Tỉ lệ khung bị gọi là "ngồi" | Luật cũ | Luật mới |
 |---|---|---|

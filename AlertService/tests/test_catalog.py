@@ -1,4 +1,4 @@
-"""The behaviours every installation starts with.
+"""The behaviours every installation starts with, and data from older versions.
 
 Only runs against an empty database made for it:
 LV_TEST_DATABASE_URL=postgresql+psycopg://user:password@host/empty_db
@@ -15,7 +15,39 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 @unittest.skipIf(not TEST_DATABASE, "needs LV_TEST_DATABASE_URL")
-class CatalogTests(unittest.TestCase):
+class StartTests(unittest.TestCase):
+    def test_start_gives_old_evidence_its_new_address_and_changes_nothing_else(self):
+        from sqlalchemy import text
+
+        from app.store import engine, initialize
+
+        kept = {"new": ("/detect/pose/evidence/d/a.jpg", None), "other": ("/detect/ppe/evidence/detect/sitting/a.jpg", None)}
+        with engine.begin() as db:
+            db.execute(text("CREATE SCHEMA alert"))  # fails, on purpose, on a database already in use
+        try:
+            initialize()
+            columns = "source_event_id, title, camera_id, camera_name, behavior_code, behavior_version, behavior_name, " \
+                      "severity, zone_id, in_zone, confidence, posture, bbox, skeleton, metrics, clip_status, status"
+            values = "'t', 'c', 'C', 'FALL', 'v1', 'F', 'CRITICAL', 'z', true, .9, 'LYING', '[]', '[]', '{}', 'READY', 'NEW'"
+            rows = {**kept, "old": ("/detect/sitting/evidence/d/a.jpg", "/detect/sitting/evidence/d/c.mp4"),
+                    "no clip": ("/detect/sitting/evidence/d/b.jpg", None)}
+            with engine.begin() as db:
+                for key, (snapshot, clip) in rows.items():
+                    db.execute(text(f"INSERT INTO alert.alerts (id, {columns}, snapshot_url, clip_url, detected_at, created_at, "
+                                    f"updated_at) VALUES (:id, :event, {values}, :snapshot, :clip, '2026-12-01', '2026-12-01', "
+                                    f"'2026-12-02')"), {"id": key, "event": key, "snapshot": snapshot, "clip": clip})
+            for _ in range(2):  # every service start runs it again
+                initialize()
+                with engine.connect() as db:
+                    found = {row.id: (row.snapshot_url, row.clip_url) for row in db.execute(text(
+                        "SELECT id, snapshot_url, clip_url FROM alert.alerts WHERE updated_at = '2026-12-02'"))}
+                self.assertEqual({**kept, "old": ("/detect/pose/evidence/d/a.jpg", "/detect/pose/evidence/d/c.mp4"),
+                                  "no clip": ("/detect/pose/evidence/d/b.jpg", None)}, found)
+        finally:
+            with engine.begin() as db:
+                db.execute(text("DROP SCHEMA alert CASCADE"))
+            engine.dispose()
+
     def test_start_adds_missing_behaviours_and_keeps_what_people_changed(self):
         from sqlalchemy import select, text
         from sqlalchemy.orm import Session

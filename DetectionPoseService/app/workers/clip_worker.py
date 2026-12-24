@@ -13,7 +13,8 @@ from app.streaming.manager import StreamManager
 
 LOG = logging.getLogger(__name__)
 STREAM = "vision:clip:jobs"
-CURSOR_KEY = "detection-sitting:clip:last_id"
+CURSOR_KEY = "detection-pose:clip:last_id"
+OLD_CURSOR_KEY = "detection-sitting:clip:last_id"  # the service had this name until December 2026
 
 
 class ClipWorker:
@@ -50,6 +51,9 @@ class ClipWorker:
 
     def _cursor(self) -> str:
         cursor = self.redis.get(CURSOR_KEY)
+        if cursor is None and self.redis.exists(OLD_CURSOR_KEY):
+            self.redis.renamenx(OLD_CURSOR_KEY, CURSOR_KEY)
+            cursor = self.redis.get(CURSOR_KEY)
         if cursor is None:
             # First run ever: skip history. A fixed ID, unlike "$", cannot miss jobs between reads.
             newest = self.redis.xrevrange(STREAM, count=1)
@@ -102,4 +106,4 @@ class ClipWorker:
         duration = max(0.001, frames[-1][0] - frames[0][0])
         fps = min(30.0, max(1.0, (len(frames) - 1) / duration))
         encode_clip([image for _, image in frames], fps, destination / filename)
-        return f"/detect/sitting/evidence/{folder}/{filename}"
+        return f"/detect/pose/evidence/{folder}/{filename}"

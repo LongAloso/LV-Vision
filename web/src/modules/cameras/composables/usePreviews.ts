@@ -11,7 +11,7 @@ export function usePreviews(cameraIds: Ref<string[]>, intervalMs: Ref<number>, o
   function drop(id: string) { URL.revokeObjectURL(frames[id]); delete frames[id]; }
   async function refresh(id: string) {
     try {
-      const url = await evidenceUrl(`/detect/sitting/streams/${id}/preview${overlay ? '' : '?overlay=false'}`);
+      const url = await evidenceUrl(`/detect/pose/streams/${id}/preview${overlay ? '' : '?overlay=false'}`);
       if (stopped || !cameraIds.value.includes(id)) { URL.revokeObjectURL(url); return; }
       const previous = frames[id];
       frames[id] = url;

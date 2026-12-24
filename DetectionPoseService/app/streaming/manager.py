@@ -4,7 +4,7 @@ import threading
 import httpx
 
 from app.core.config import settings
-from app.inference.detector import SittingDetector
+from app.inference.detector import PoseDetector
 from app.infrastructure.camera_client import CameraServiceClient
 from app.infrastructure.running_cameras import RunningCameras
 from app.streaming.reader import StreamWorker
@@ -18,7 +18,7 @@ class StreamManager:
     """Runs one worker per camera that people turned on, keeps its settings current, and
     brings it back after a restart."""
 
-    def __init__(self, detector: SittingDetector,
+    def __init__(self, detector: PoseDetector,
                  camera_client: CameraServiceClient | None = None,
                  capacity: int | None = None, saved: RunningCameras | None = None) -> None:
         self.detector = detector

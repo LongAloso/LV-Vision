@@ -20,7 +20,7 @@ SERVICES = {
     "identity": "http://identityservice:5000/health/live",
     "gateway": "http://apigateway:8888/health",
     "camera-service": "http://camera-service:5101/health",
-    "detection-sitting": "http://detection-sitting:8001/health",
+    "detection-pose": "http://detection-pose:8001/health",
     "alert-service": "http://alert-service:5102/health",
     "report-service": "http://report-service:5104/health",
     "notification-service": "http://notification-service:5103/health",
@@ -124,7 +124,7 @@ async def system_health(_: dict = Depends(authorize)) -> dict:
         except (httpx.HTTPError, KeyError):
             cameras = []
         try:
-            worker_response = await client.get("http://detection-sitting:8001/streams",
+            worker_response = await client.get("http://detection-pose:8001/streams",
                                                headers={"X-Internal-Key": os.environ["INTERNAL_API_KEY"]})
             worker_response.raise_for_status()
             workers = worker_response.json()["items"]

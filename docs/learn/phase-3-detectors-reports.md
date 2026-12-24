@@ -38,7 +38,7 @@ SQL dùng tham số, không ghép đầu vào người dùng thành tên cột h
 
 - Tổng số cảnh báo là số bản ghi **sau khi đã chống trùng** trong AlertService, không phải số frame detector phát hiện. Một người xuất hiện nhiều frame có thể chỉ thành một cảnh báo.
 - Mỗi ngày trong biểu đồ được điền 0 nếu không có cảnh báo; nếu bỏ ngày trống, xu hướng có thể gây hiểu lầm.
-- Model pose hiện tại chỉ phục vụ kịch bản ngồi. Copy `DetectionSittingService` rồi đổi `behaviorCode` không tạo ra detector ngã/PPE/FaceID. Những năng lực này cần model phù hợp, xác định ngưỡng, luồng RTSP riêng, event và bài đánh giá trên dữ liệu camera thật trước khi bật checkbox kịch bản.
+- Model pose hiện tại chỉ phục vụ kịch bản ngồi. Copy `DetectionPoseService` rồi đổi `behaviorCode` không tạo ra detector ngã/PPE/FaceID. Những năng lực này cần model phù hợp, xác định ngưỡng, luồng RTSP riêng, event và bài đánh giá trên dữ liệu camera thật trước khi bật checkbox kịch bản.
 - FaceID là dữ liệu nhân thân. Cần định nghĩa danh sách người, quyền truy cập và lưu giữ trước khi tạo lịch sử có ý nghĩa. Chưa có event `lv.faceid.detected` thực tế.
 - Mỗi camera hiện có một ô `workerId`/FPS trong CameraService và màn giám sát điều khiển riêng worker ngồi. Nhiều detector cùng camera cần thay hợp đồng trạng thái thành nhiều worker và điều phối start/stop theo từng detector. Quy tắc “copy service rồi đổi model” trong roadmap chưa đủ để đáp ứng nhiều kịch bản trên một camera; không bật capability mới trước khi sửa luồng này.
 

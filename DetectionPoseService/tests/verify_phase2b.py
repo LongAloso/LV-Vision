@@ -58,7 +58,7 @@ def latest_event() -> dict:
 
 
 def verify() -> None:
-    status, _, raw = request("GET", "/detect/sitting/health")
+    status, _, raw = request("GET", "/detect/pose/health")
     assert status == 200, (status, raw[:200])
     payload = json.dumps({"userNameOrEmail": "admin", "password": os.getenv("LV_TEST_ADMIN_PASSWORD", "Admin@123")}).encode()
     status, _, raw = request("POST", "/identityservice/api/auth/login", payload,
@@ -74,8 +74,8 @@ def verify() -> None:
         "behaviorVersion": "v2",
         "zonePolygon": json.dumps([[0, 0], [10000, 0], [10000, 10000], [0, 10000]]),
     })
-    assert request("POST", "/detect/sitting/detect", body, {"Content-Type": content_type})[0] == 401
-    status, _, raw = request("POST", "/detect/sitting/detect", body,
+    assert request("POST", "/detect/pose/detect", body, {"Content-Type": content_type})[0] == 401
+    status, _, raw = request("POST", "/detect/pose/detect", body,
                              {"Content-Type": content_type, "Authorization": f"Bearer {token}"})
     assert status == 200, (status, raw[:350])
     detections = json.loads(raw)["detections"]
@@ -90,7 +90,7 @@ def verify() -> None:
         "zonePolygon": json.dumps([[0, 0], [10000, 0], [10000, 10000], [0, 10000]]),
     })
     key = os.getenv("SPC_INTERNAL_API_KEY", "development-only-internal-api-key")
-    status, _, raw = request("POST", "/detect/sitting/detect", publish_body,
+    status, _, raw = request("POST", "/detect/pose/detect", publish_body,
                              {"Content-Type": publish_content_type, "X-Internal-Key": key})
     assert status == 200, (status, raw[:350])
     assert redis_length() == before + 1

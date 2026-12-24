@@ -27,7 +27,7 @@ async function start() {
 async function showPicture() {
   for (let attempt = 0; attempt < 12 && !picture.value && !closed; attempt++) {
     try {
-      const url = await evidenceUrl(`/detect/sitting/streams/${props.camera.id}/preview?overlay=false`);
+      const url = await evidenceUrl(`/detect/pose/streams/${props.camera.id}/preview?overlay=false`);
       if (closed) URL.revokeObjectURL(url); else picture.value = url;
     } catch { await new Promise(resolve => window.setTimeout(resolve, 700)); }
   }

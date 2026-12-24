@@ -52,7 +52,7 @@ def redis(*args: str) -> str:
 
 
 def preview(camera_id: str, token: str, *, overlay: bool) -> bytes:
-    path = f"/detect/sitting/streams/{camera_id}/preview?overlay={str(overlay).lower()}"
+    path = f"/detect/pose/streams/{camera_id}/preview?overlay={str(overlay).lower()}"
     operation = urllib.request.Request(BASE + path, headers={"Authorization": f"Bearer {token}"})
     with urllib.request.urlopen(operation, timeout=12) as response:
         assert response.status == 200 and response.headers.get_content_type() == "image/jpeg"
@@ -95,8 +95,8 @@ def verify() -> None:
                                      "zonePolygon": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]]}, token=token)
         assert status == 201, (status, scenario)
         scenario_id = scenario["id"]
-        assert request("POST", "/detect/sitting/streams/start", {"cameraId": camera_id})[0] == 401
-        status, started = request("POST", "/detect/sitting/streams/start", {"cameraId": camera_id}, internal=True)
+        assert request("POST", "/detect/pose/streams/start", {"cameraId": camera_id})[0] == 401
+        status, started = request("POST", "/detect/pose/streams/start", {"cameraId": camera_id}, internal=True)
         assert status == 200 and started["state"] == "started", (status, started)
 
         detected = None
@@ -150,7 +150,7 @@ def verify() -> None:
               "one event per episode, clean/annotated preview and H.264 clip")
     finally:
         if camera_id:
-            request("POST", "/detect/sitting/streams/stop", {"cameraId": camera_id}, internal=True)
+            request("POST", "/detect/pose/streams/stop", {"cameraId": camera_id}, internal=True)
         if scenario_id:
             request("DELETE", f"/cameraservice/scenarios/{scenario_id}", token=token)
         if camera_id:

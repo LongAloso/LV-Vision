@@ -1,6 +1,6 @@
 # Kế hoạch: bỏ tên "sitting" ở mọi chỗ dùng chung, và tách báo cáo khỏi bảng cảnh báo
 
-- **Trạng thái:** chờ duyệt, chưa sửa code
+- **Trạng thái:** đã duyệt ngày 2026-12-24, đang làm
 - **Ngày lập:** 2026-12-24, sửa lần 2 cùng ngày: đổi cả đường dẫn, không giữ tên cũ
 - **Ticket:** chưa có
 - **Nối tiếp:** [ROADMAP](../../docs/ROADMAP.md), mục "Tách service theo model AI, không theo từng hành vi"
@@ -119,11 +119,11 @@ Người dùng web không thấy gì khác. Luật báo động giữ nguyên.
 
 | Bước | Trạng thái |
 |---|---|
-| A1 | Chưa làm |
-| A2 | Chưa làm |
-| A3 | Chưa làm |
-| A4 | Chưa làm |
-| A5 | Chưa làm |
+| A1 | Xong. Commit `7793320`, chưa đẩy lên GitHub |
+| A2 | Xong. 187 file trong `eval-data` vẫn được che, không liên kết nào hỏng |
+| A3 | Xong. 183 bài kiểm tra đạt |
+| A4 | Xong. Tên cũ chỉ còn ở ba chỗ chuyển dữ liệu và bài kiểm tra của chúng |
+| A5 | Xong. Nâng từ bản cũ: ảnh, clip, vùng cũ dùng được. Khôi phục bản sao lưu cũ và quay về bản cũ đều được. Bảy bài trọn luồng đạt |
 | A6 | Chưa làm |
 | B1 | Chưa làm |
 | B2 | Chưa làm |

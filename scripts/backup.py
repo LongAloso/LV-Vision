@@ -20,7 +20,7 @@ FOLDER = Path(__file__).resolve().parents[1] / "backups"
 CONTAINER = os.getenv("LV_CONTAINER_PATTERN", "lv-{}-dev")
 POSTGRES, SQLSERVER = CONTAINER.format("postgres"), CONTAINER.format("sqlserver")
 USERS_OF_DATA = [CONTAINER.format(name) for name in
-                 ("detection-sitting", "alert", "notification", "report", "camera", "identity")]
+                 ("detection-pose", "alert", "notification", "report", "camera", "identity")]
 SQL_DATABASE = "LVVision"
 SQL_FILE = "/var/opt/mssql/data/lv-backup.bak"
 CONFIRM = "KHOI PHUC"

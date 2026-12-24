@@ -210,11 +210,11 @@ services:
     volumes:
       - ./VideoGateway/mediamtx.yml:/mediamtx.yml:ro
 
-  # ---------- 9. Detector ngồi lối đi (Python, Phase 2B) ----------
-  detection-sitting:
+  # ---------- 9. Detector khung xương: ngồi, vùng cấm, ngã, nằm (Python, Phase 2B) ----------
+  detection-pose:
     build:
-      context: ./DetectionSittingService
-    container_name: lv-detection-sitting-dev
+      context: ./DetectionPoseService
+    container_name: lv-detection-pose-dev
     restart: unless-stopped
     environment:
       <<: [*internal-key, *python-auth]
@@ -312,7 +312,7 @@ services:
     depends_on:
       camera-service:
         condition: service_healthy
-      detection-sitting:
+      detection-pose:
         condition: service_healthy
       alert-service:
         condition: service_healthy

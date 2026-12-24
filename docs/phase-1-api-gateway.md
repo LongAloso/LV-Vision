@@ -106,7 +106,7 @@ Các dòng `using` nhập kiểu từ .NET, Ocelot và các lớp Gateway; dấu
 | `/notificationservice/{everything}` | `notification-service:5103/api/{everything}` | Phase 2D. |
 | `/systemservice/{everything}` | `system-service:5108/api/{everything}` | Phase 2D/5. |
 | `/reportservice/{everything}` | `report-service:5104/api/{everything}` | Phase 3. |
-| `/detect/sitting/{everything}` | `detection-sitting:8001/{everything}` | Phase 2B. |
+| `/detect/pose/{everything}` | `detection-pose:8001/{everything}` | Phase 2B. |
 | `/ws/alerts` | `ws://alert-service:5102/ws/alerts` | Phase 2C. |
 | `/ws/cameras` | `ws://camera-service:5101/ws/cameras` | Phase 2A. |
 | `/ws/notifications` | `ws://notification-service:5103/ws/notifications` | Phase 2D. |

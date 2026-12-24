@@ -142,7 +142,7 @@ camera-service :5101
   GET    /api/places   | POST /api/places
   WS     /ws/cameras
 
-detection-sitting :8001 (mẫu cho mọi detector)
+detection-pose :8001 (mẫu cho mọi detector)
   GET    /health
   POST   /detect              # nhận 1 ảnh → trả bbox+pose (test không cần camera)
   POST   /streams/start       # { "cameraId": "cam-07" }; worker lấy RTSP qua camera-service /runtime;
@@ -177,7 +177,7 @@ Response cảnh báo có `clipStatus` (`PENDING`, `READY`, `UNAVAILABLE`) cùng 
 
 ## 4. Thêm microservice mới (checklist copy-paste)
 
-1. Copy folder detector mẫu (`detection-sitting` → `detection-<món>`), đổi `behaviorCode` + `model.pt` + port mới.
+1. Copy folder detector mẫu (`detection-pose` → `detection-<món>`), đổi `behaviorCode` + `model.pt` + port mới.
 2. Giữ nguyên `events.py` (khuôn mục 2.1) — không đổi tên trường.
 3. Thêm 1 block vào `docker-compose.dev.yml` + 1 dòng route `/detect/<món>/` ở `ocelot.json`.
 4. Seed thêm dòng Danh mục qua `POST /api/behaviors` (không sửa code alert-service).
@@ -189,7 +189,7 @@ Các đường dưới đây đi qua Gateway `:8888`, dùng Bearer JWT trừ `/h
 
 | Service | Endpoint | Tác dụng |
 |---|---|---|
-| detection-sitting | `GET /detect/sitting/streams/{cameraId}/preview` | JPEG khung hình mới nhất của worker; cần quyền đọc camera. |
+| detection-pose | `GET /detect/pose/streams/{cameraId}/preview` | JPEG khung hình mới nhất của worker; cần quyền đọc camera. |
 | notification-service | `GET /notificationservice/notifications?page=&pageSize=&unreadOnly=` | Hộp thư và `unreadCount` riêng cho tài khoản. |
 | notification-service | `PUT /notificationservice/notifications/{id}/read` | Đánh dấu đã đọc của chính người dùng. |
 | notification-service | `WS /ws/notifications` | Gửi tin đầu `{ "type":"auth", "token":"<JWT>" }`, nhận `NewNotification`. |

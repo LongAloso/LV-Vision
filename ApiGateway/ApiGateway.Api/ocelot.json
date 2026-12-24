@@ -125,11 +125,11 @@
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [
         {
-          "Host": "detection-sitting",
+          "Host": "detection-pose",
           "Port": 8001
         }
       ],
-      "UpstreamPathTemplate": "/detect/sitting/{everything}",
+      "UpstreamPathTemplate": "/detect/pose/{everything}",
       "UpstreamHttpMethod": [
         "GET",
         "POST",
@@ -138,7 +138,7 @@
         "DELETE",
         "OPTIONS"
       ],
-      "RouteName": "detection-sitting"
+      "RouteName": "detection-pose"
     },
     {
       "DownstreamPathTemplate": "/ws/alerts",

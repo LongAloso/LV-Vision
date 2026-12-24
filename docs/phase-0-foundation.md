@@ -50,7 +50,7 @@ Giải thích container nào gọi container nào, cổng nào dùng, dữ liệ
 
 ### 1.5 `docs/API-CONTRACT.md` — khuôn dữ liệu nói chuyện
 
-Định nghĩa JSON event chung để detector `detection-sitting`, `detection-ppe`, `inspection-visual` có thể gửi sự kiện cho `alert-service` mà không cần cùng ngôn ngữ lập trình.
+Định nghĩa JSON event chung để detector `detection-pose`, `detection-ppe`, `inspection-visual` có thể gửi sự kiện cho `alert-service` mà không cần cùng ngôn ngữ lập trình.
 
 ---
 

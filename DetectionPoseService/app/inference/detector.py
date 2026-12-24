@@ -37,7 +37,7 @@ class PoseDetection:
         return x + width / 2, y + height
 
 
-class SittingDetector:
+class PoseDetector:
     def __init__(self, model: PoseModel | None = None) -> None:
         self.model = model or PoseModel()
 

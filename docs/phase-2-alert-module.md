@@ -1,6 +1,6 @@
 # Phase 2 — Module người ngồi ở lối đi
 
-> Biên bản đang được cập nhật theo 2A → 2D. Đến 2026-10-11, **2A camera-service, 2B detection-sitting và 2C alert-service** đã triển khai và kiểm thử tích hợp. 2D web và các service đi kèm chưa hoàn thành.
+> Biên bản đang được cập nhật theo 2A → 2D. Đến 2026-10-11, **2A camera-service, 2B detection-pose và 2C alert-service** đã triển khai và kiểm thử tích hợp. 2D web và các service đi kèm chưa hoàn thành.
 
 ## 2A — Camera-service
 
@@ -12,7 +12,7 @@ Camera-service Python cổng 5101 chạy sau Gateway và dùng PostgreSQL schema
 
 ## 2B — Detector ngồi lối đi
 
-Đã tạo microservice Python riêng với YOLO11 pose, kiểm polygon, ảnh JPEG, Redis Stream, worker RTSP và clip worker. Build Docker và hai script tích hợp đã đạt: ảnh nhìn ngang qua `/detect` phát hiện `PERSON_SITTING`; luồng RTSP test 5 fps tạo event, cập nhật FPS qua camera-service và cắt/tải MP4. Chi tiết file, cách chạy và số đo có trong [bài học 2B](learn/phase-2b-detection-sitting.md). Ảnh ngồi nhìn chính diện đang cho sai âm; cần dữ liệu gắn nhãn tại site để đánh giá độ chính xác. Giấy phép AGPL của thư viện Ultralytics cần được xem xét trước triển khai thương mại mã đóng.
+Đã tạo microservice Python riêng với YOLO11 pose, kiểm polygon, ảnh JPEG, Redis Stream, worker RTSP và clip worker. Build Docker và hai script tích hợp đã đạt: ảnh nhìn ngang qua `/detect` phát hiện `PERSON_SITTING`; luồng RTSP test 5 fps tạo event, cập nhật FPS qua camera-service và cắt/tải MP4. Chi tiết file, cách chạy và số đo có trong [bài học 2B](learn/phase-2b-detection-pose.md). Ảnh ngồi nhìn chính diện đang cho sai âm; cần dữ liệu gắn nhãn tại site để đánh giá độ chính xác. Giấy phép AGPL của thư viện Ultralytics cần được xem xét trước triển khai thương mại mã đóng.
 
 ## 2C — Alert-service
 

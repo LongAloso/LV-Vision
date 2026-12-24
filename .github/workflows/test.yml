@@ -18,9 +18,9 @@ jobs:
       - name: Install FFmpeg and packages (the AI model is not needed)
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0
-          grep -vE 'ultralytics|openvino' DetectionSittingService/requirements.txt | pip install -r /dev/stdin
+          grep -vE 'ultralytics|openvino' DetectionPoseService/requirements.txt | pip install -r /dev/stdin
       - name: Unit tests, none skipped
-        working-directory: DetectionSittingService
+        working-directory: DetectionPoseService
         run: |
           set -o pipefail
           python -m unittest discover -s tests -p "test_*.py" 2>&1 | tee result.txt

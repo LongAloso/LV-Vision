@@ -19,7 +19,7 @@ from websockets.asyncio.client import connect
 
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = ROOT / "DetectionSittingService" / "tests" / "fixtures" / "seated-worker.png"
+FIXTURE = ROOT / "DetectionPoseService" / "tests" / "fixtures" / "seated-worker.png"
 BASE = os.getenv("LV_GATEWAY_URL", "http://localhost:8888").rstrip("/")
 KEY = os.getenv("SPC_INTERNAL_API_KEY", "development-only-internal-api-key")
 
@@ -149,7 +149,7 @@ async def verify() -> None:
             "behaviorCode": behavior_code, "behaviorVersion": "v2",
             "confidence": 0.87, "posture": "SITTING", "bbox": [1, 2, 3, 4],
             "skeleton": [[0, 0]] * 17, "zoneId": "zone-2c-test", "inZone": True,
-            "snapshotUrl": "/detect/sitting/evidence/test.jpg",
+            "snapshotUrl": "/detect/pose/evidence/test.jpg",
             "detectedAt": datetime.now(timezone.utc).isoformat(), "metrics": {"template": "POSTURE_STATE"},
         }
         redis("XADD", "analytics:events", "*", "payload", json.dumps(historical_event))
@@ -179,7 +179,7 @@ async def verify() -> None:
             body, content_type = multipart(image, {"cameraId": camera_id, "zoneId": "zone-2c-test",
                                                     "behaviorVersion": "v2", "publish": "true",
                                                     "zonePolygon": json.dumps([[0, 0], [10000, 0], [10000, 10000], [0, 10000]])})
-            status, detected = call("POST", "/detect/sitting/detect", body, internal=True,
+            status, detected = call("POST", "/detect/pose/detect", body, internal=True,
                                     content_type=content_type)
             assert status == 200 and any(item["behaviorCode"] == "PERSON_SITTING"
                                          for item in detected["detections"]), (status, detected)
@@ -221,7 +221,7 @@ async def verify() -> None:
                 await asyncio.sleep(0.25)
             assert current["clipStatus"] == "UNAVAILABLE", current
 
-            clip_url = "/detect/sitting/evidence/phase2c-test.mp4"
+            clip_url = "/detect/pose/evidence/phase2c-test.mp4"
             redis("XADD", "vision:clip:jobs", "*", "payload", json.dumps({
                 "event": "lv.clip.done", "alertId": alert_id, "clipUrl": clip_url}))
             while True:
@@ -232,7 +232,7 @@ async def verify() -> None:
             latest = call("GET", f"/alertservice/alerts/{alert_id}", token=admin)[1]
             assert latest["clipUrl"] == clip_url and latest["clipStatus"] == "READY"
 
-            status, again = call("POST", "/detect/sitting/detect", body, internal=True,
+            status, again = call("POST", "/detect/pose/detect", body, internal=True,
                                  content_type=content_type)
             assert status == 200 and again["detections"]
             second = await next_message(socket, "NewAlert")

@@ -45,10 +45,10 @@ services:
     image: lv-vision-camera-service:latest
     pull_policy: never
 
-  detection-sitting:
-    container_name: lv-detection-sitting-test
+  detection-pose:
+    container_name: lv-detection-pose-test
     restart: "no"
-    image: lv-vision-detection-sitting:latest
+    image: lv-vision-detection-pose:latest
     pull_policy: never
 
   alert-service:
@@ -104,7 +104,7 @@ services:
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "10",
                  "-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://lv-rtsp-test:8554/seated"]
     volumes:
-      - ./DetectionSittingService/tests/fixtures/seated-worker.png:/input.png:ro
+      - ./DetectionPoseService/tests/fixtures/seated-worker.png:/input.png:ro
     restart: on-failure
     depends_on: [rtsp-test]
 

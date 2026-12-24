@@ -17,7 +17,8 @@ for name in ("INTERNAL_API_KEY", "JWT_KEY", "JWT_ISSUER", "JWT_AUDIENCE"):
     os.environ.setdefault(name, "fixture")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-URL = "http://detection-sitting:8001/detect"
+URL = "http://detection-pose:8001/detect"
+OLD_URL = "http://detection-sitting:8001/detect"
 
 
 @unittest.skipIf(not TEST_DATABASE, "needs LV_TEST_DATABASE_URL")
@@ -45,7 +46,7 @@ class ScenarioApiTests(unittest.TestCase):
             db.execute(text("INSERT INTO camera.scenarios (id, camera_id, behavior_code, behavior_version, zone_id, "
                             "zone_polygon, zone_mode, detector_url, enabled, created_at) VALUES ('old', 'cam-1', "
                             "'PERSON_SITTING', 'v2', 'zone-old', '[[0,0],[9,0],[9,9]]', 'ANY', :url, true, now())"),
-                       {"url": URL})
+                       {"url": OLD_URL})
         initialize()
         initialize()  # every service start runs it again
         app.dependency_overrides[require_manage] = app.dependency_overrides[require_read] = lambda: {}
@@ -71,6 +72,15 @@ class ScenarioApiTests(unittest.TestCase):
         self.assertIsNone(self.runtime()["zone-old"]["dwellSeconds"])
         rows = self.client.get("/api/scenarios?cameraId=cam-1").json()["items"]
         self.assertIsNone(next(row for row in rows if row["id"] == "old")["dwellSeconds"])
+
+    def test_zone_from_before_the_detector_was_renamed_can_be_switched(self):
+        def old():
+            return next(row for row in self.client.get("/api/scenarios?cameraId=cam-1").json()["items"] if row["id"] == "old")
+        self.assertEqual(URL, old()["detectorUrl"])
+        for enabled in (False, True):
+            response = self.client.put("/api/scenarios/old", json={**old(), "enabled": enabled})
+            self.assertEqual(200, response.status_code, response.text)
+            self.assertIs(enabled, old()["enabled"])
 
     def test_restricted_area_reaches_the_detector_with_its_seconds(self):
         created = self.client.post("/api/scenarios", json=self.body())

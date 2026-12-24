@@ -80,7 +80,7 @@ async def verify() -> None:
         assert "rtspUrl" not in patched
         status, detectors = call("GET", "/cameraservice/scenarios/detectors", token=admin)
         assert status == 200 and detectors["items"] == [
-            {"behaviorCode": code, "detectorUrl": "http://detection-sitting:8001/detect"}
+            {"behaviorCode": code, "detectorUrl": "http://detection-pose:8001/detect"}
             for code in ("FALL", "LYING_MOTIONLESS", "PERSON_SITTING", "RESTRICTED_AREA")]
         stored_prefix = subprocess.check_output([
             "docker", "compose", "-f", "docker-compose.dev.yml", "exec", "-T", "postgres",

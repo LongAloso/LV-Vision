@@ -108,7 +108,7 @@ async function capture() {
   try {
     for (let attempt = 0; attempt < 12; attempt++) {
       try {
-        const url = await evidenceUrl(`/detect/sitting/streams/${wanted}/preview?overlay=false`);
+        const url = await evidenceUrl(`/detect/pose/streams/${wanted}/preview?overlay=false`);
         if (editor.value && cameraId.value === wanted) { setStill(url); uploaded.value = false; } else URL.revokeObjectURL(url);
         return;
       } catch { await new Promise(resolve => window.setTimeout(resolve, 750)); }

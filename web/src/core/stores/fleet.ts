@@ -63,7 +63,7 @@ export async function loadFleet(): Promise<void> {
     const [cameraResult, scenarioResult, streamResult] = await Promise.all([
       http.get<Page<Camera>>('/cameraservice/cameras?pageSize=100'),
       http.get<Page<Scenario>>('/cameraservice/scenarios?pageSize=100'),
-      http.get<{ items: Stream[] }>('/detect/sitting/streams').catch(() => null),
+      http.get<{ items: Stream[] }>('/detect/pose/streams').catch(() => null),
     ]);
     cameras.value = cameraResult.data.items;
     scenarios.value = scenarioResult.data.items;
@@ -83,12 +83,12 @@ export async function loadFleet(): Promise<void> {
 }
 
 export async function startCamera(cameraId: string): Promise<void> {
-  await http.post('/detect/sitting/streams/start', { cameraId });
+  await http.post('/detect/pose/streams/start', { cameraId });
   delete waitingSince.value[cameraId];
   await loadFleet();
 }
 export async function stopCamera(cameraId: string): Promise<void> {
-  await http.post('/detect/sitting/streams/stop', { cameraId });
+  await http.post('/detect/pose/streams/stop', { cameraId });
   await loadFleet();
 }
 

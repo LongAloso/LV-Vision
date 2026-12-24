@@ -20,9 +20,11 @@ PROJECT = "lv-test"
 COMPOSE = ["docker", "compose", "-p", PROJECT, "--env-file", "docker-compose.test.env",
            "-f", "docker-compose.dev.yml", "-f", "docker-compose.test.yml"]
 NEEDED_GB = 3.0
-CHECKS = ["IdentityService/tests/verify_accounts.py", "CameraService/tests/verify_phase2a.py", "DetectionSittingService/tests/verify_phase2b.py",
-          "DetectionSittingService/tests/verify_phase2b_rtsp.py", "AlertService/tests/verify_phase2c.py",
-          "NotificationService/tests/verify_phase2d.py", "ReportService/tests/verify_phase3_reports.py"]
+# The accounts check comes last: it signs in so often that the next check would be refused for a minute.
+CHECKS = ["CameraService/tests/verify_phase2a.py", "DetectionPoseService/tests/verify_phase2b.py",
+          "DetectionPoseService/tests/verify_phase2b_rtsp.py", "AlertService/tests/verify_phase2c.py",
+          "NotificationService/tests/verify_phase2d.py", "ReportService/tests/verify_phase3_reports.py",
+          "IdentityService/tests/verify_accounts.py"]
 
 
 def compose(*arguments: str, **extra: str) -> int:
