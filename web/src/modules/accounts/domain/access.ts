@@ -7,7 +7,7 @@ export const areas: Area[] = [
   { id: 'Camera', label: 'Camera, địa điểm, vùng giám sát', short: 'camera', prefixes: ['Camera'],
     read: 'Xem hình trực tiếp và danh sách', manage: 'Thêm, sửa, xóa, bật và tắt camera, vẽ vùng' },
   { id: 'Alert', label: 'Cảnh báo, khắc phục, báo cáo', short: 'cảnh báo', prefixes: ['Alert'],
-    read: 'Xem cảnh báo, ảnh, clip và báo cáo', manage: 'Xử lý, đóng, đánh dấu báo nhầm' },
+    read: 'Xem cảnh báo, ảnh, clip và báo cáo', manage: 'Xử lý, đóng, đánh dấu báo nhầm, chọn điện thoại nhận tin' },
   { id: 'Behavior', label: 'Danh mục hành vi', short: 'danh mục hành vi', prefixes: ['Behavior'],
     read: 'Xem các hành vi và thông số', manage: 'Sửa thông số nhận diện' },
   { id: 'Users', label: 'Người dùng và vai trò', short: 'tài khoản', prefixes: ['Users', 'Roles'],

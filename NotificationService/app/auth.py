@@ -1,10 +1,14 @@
 """The bell is available to users who may read alerts."""
 
+import hmac
 import os
 
 import httpx
 import jwt
 from fastapi import Depends, Header, HTTPException
+
+
+READ, MANAGE = {"Alert.Read", "Alert.Manage"}, {"Alert.Manage"}
 
 
 def bearer(authorization: str | None = Header(None)) -> str:
@@ -13,7 +17,7 @@ def bearer(authorization: str | None = Header(None)) -> str:
     return authorization[7:]
 
 
-async def authorize(token: str) -> dict:
+async def authorize(token: str, needed: set[str] = READ) -> dict:
     try:
         claims = jwt.decode(token, os.environ["JWT_KEY"], algorithms=["HS256"],
                             issuer=os.environ["JWT_ISSUER"], audience=os.environ["JWT_AUDIENCE"],
@@ -31,10 +35,21 @@ async def authorize(token: str) -> dict:
     user = response.json()
     if user.get("userId") != claims["uid"] or not user.get("isActive", False):
         raise HTTPException(401, "Người dùng không còn hoạt động")
-    if not set(user.get("permissions", [])) & {"Alert.Read", "Alert.Manage"}:
-        raise HTTPException(403, "Thiếu quyền Alert.Read")
+    if not set(user.get("permissions", [])) & needed:
+        raise HTTPException(403, f"Thiếu quyền {min(needed, key=len)}")
     return user
 
 
 async def current_user(token: str = Depends(bearer)) -> dict:
     return await authorize(token)
+
+
+def internal_key(x_internal_key: str | None = Header(None)) -> None:
+    expected = os.getenv("INTERNAL_API_KEY", "")
+    if not expected or not x_internal_key or not hmac.compare_digest(expected.encode(), x_internal_key.encode()):
+        raise HTTPException(401, "Khóa nội bộ không hợp lệ")
+
+
+async def manage_user(token: str = Depends(bearer)) -> dict:
+    """Phones receive what the cameras see, so reading alerts is not enough to add one."""
+    return await authorize(token, MANAGE)

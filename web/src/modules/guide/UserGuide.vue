@@ -26,6 +26,12 @@ const sections: Section[] = [
     'Xong việc thì chọn kết luận và bấm Đóng cảnh báo. Nếu hệ thống báo sai, bấm Báo nhầm: trang Báo cáo thống kê dùng số này để chỉ ra vùng hay báo sai.',
     'Bấm Ghi việc đã làm để lưu lại cách khắc phục.',
   ], note: 'Trình duyệt chỉ cho phát chuông sau khi bạn bấm vào trang ít nhất một lần. Bật hoặc tắt chuông ở biểu tượng chuông, góc trên bên phải.' },
+  { id: 'dien-thoai', title: 'Nhận tin trên điện thoại', to: '/phones', open: 'Mở trang Nhận tin trên điện thoại', permission: 'Alert.Manage', steps: [
+    'Bấm Thêm người nhận, điền tên, chọn nhận cảnh báo nào và có kèm ảnh hay không, rồi bấm Tạo mã ghép.',
+    'Trên điện thoại của người đó, mở Zalo, tìm đúng tên bot đang hiện và nhắn 6 số cho bot. Mã dùng một lần, trong 5 phút.',
+    'Bấm Gửi thử để chắc tin tới nơi, rồi bật chuông riêng cho cuộc trò chuyện với bot trong Zalo.',
+    'Camera mất kết nối quá 5 phút cũng có tin, và có tin khi nối lại được.',
+  ], note: 'Cùng một camera và cùng một hành vi thì tối đa một tin mỗi 5 phút, tin sau ghi số lần đã xảy ra thêm.' },
   { id: 'tai-khoan', title: 'Tài khoản và mật khẩu', to: '/users', open: 'Mở trang Người dùng', permission: 'Users.Manage', steps: [
     'Đổi mật khẩu: bấm tên của bạn ở góc trên bên phải, chọn Đổi mật khẩu. Trên điện thoại, mục này nằm cuối Menu. Mật khẩu dùng quá 90 ngày thì phải đổi khi đăng nhập.',
     'Mỗi người nên có tài khoản riêng, để biết ai đã xem và xử lý cảnh báo.',
@@ -64,7 +70,7 @@ const troubles = [
       <ul>
         <li>Phát hiện ngã và nằm bất động còn thử nghiệm: <strong>có thể bỏ sót</strong>. Đừng dùng nó thay cho người trông.</li>
         <li>Người bị che khuất, ở quá xa hoặc trong chỗ quá tối có thể không được nhận ra.</li>
-        <li>Hệ thống chưa gửi cảnh báo ra điện thoại hay email. Phải có người mở trang này.</li>
+        <li>Tin gửi ra điện thoại <strong>có thể tới muộn hoặc không tới</strong>: điện thoại tắt tiếng, mất mạng, hoặc Zalo gặp lỗi.</li>
       </ul>
     </section>
   </div>

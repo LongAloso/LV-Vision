@@ -114,8 +114,12 @@ Từ Phase 2C, alert-service ghi `XADD notifications:events payload <JSON>`; not
 
 ```json
 { "event": "lv.alert.created", "alertId": "alert-000388",
-  "severity": "WARNING", "title": "Người đang ngồi — Camera 7" }
+  "severity": "WARNING", "title": "Người đang ngồi — Camera 7",
+  "behaviorCode": "PERSON_SITTING", "behaviorName": "Người đang ngồi",
+  "cameraId": "cam-07", "cameraName": "Camera 7", "placeName": "Xưởng 1",
+  "detectedAt": "2026-09-27T10:45:16+00:00", "snapshotUrl": "/detect/pose/evidence/2026-09-27/sitting-174516.jpg" }
 ```
+Bảy trường từ `behaviorCode` trở đi có từ 2026-12-24, dùng cho tin gửi ra điện thoại; `placeName` có thể là `null`. Sự kiện cũ chỉ có bốn trường đầu vẫn được nhận.
 *`severity`: `INFO` (Thông tin) < `WARNING` (Cảnh báo) < `CRITICAL` (Nghiêm trọng) — đúng 3 mức ở ảnh 2+3+4.*
 
 ---
@@ -192,6 +196,9 @@ Các đường dưới đây đi qua Gateway `:8888`, dùng Bearer JWT trừ `/h
 | detection-pose | `GET /detect/pose/streams/{cameraId}/preview` | JPEG khung hình mới nhất của worker; cần quyền đọc camera. |
 | notification-service | `GET /notificationservice/notifications?page=&pageSize=&unreadOnly=` | Hộp thư và `unreadCount` riêng cho tài khoản. |
 | notification-service | `PUT /notificationservice/notifications/{id}/read` | Đánh dấu đã đọc của chính người dùng. |
+| notification-service | `GET /notificationservice/phones` | `bot` (`ready`, `name`, `problem`, `setup`: cần người cài lại), `usage` (`sent`, `limit` của tháng), `people`. Không trả mã trò chuyện Zalo hay mã bí mật. |
+| notification-service | `POST`, `GET`, `DELETE /notificationservice/phones/pairing` | Tạo mã ghép 6 số từ `{ "name", "minSeverity": "CRITICAL" hoặc "WARNING", "withPhoto" }`, xem trạng thái (`WAITING`, `PAIRED`, `EXPIRED`, `REFUSED`, `NONE`), hủy mã. Chưa có bot thì trả 409. |
+| notification-service | `PATCH`, `DELETE /notificationservice/phones/{id}`, `POST .../{id}/test` | Sửa, xóa người nhận, gửi tin thử. Mọi đường `phones` đều cần `Alert.Manage`, trừ `GET .../internal/status` (`rejected`: Zalo có từ chối bot không) cần khóa nội bộ. |
 | notification-service | `WS /ws/notifications` | Gửi tin đầu `{ "type":"auth", "token":"<JWT>" }`, nhận `NewNotification`. |
 | system-service | `GET /systemservice/system/health` | Sức khỏe service, tài nguyên, camera, worker, hàng đợi và dung lượng. |
 | alert-service | `GET /alertservice/remediations?page=&pageSize=` | Danh sách hành động khắc phục. |

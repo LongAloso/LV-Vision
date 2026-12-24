@@ -45,6 +45,14 @@ def behavior_for(db: Session, code: str, version: str) -> Behavior | None:
     return max(rows, key=lambda item: int(item.version[1:])) if rows else None
 
 
+def created_event(alert: Alert) -> dict:
+    """docs/API-CONTRACT.md, 2.4: enough for a message that is read without opening the web."""
+    return {"event": "lv.alert.created", "alertId": alert.id, "severity": alert.severity, "title": alert.title,
+            "behaviorCode": alert.behavior_code, "behaviorName": alert.behavior_name, "cameraId": alert.camera_id,
+            "cameraName": alert.camera_name, "placeName": alert.place_name,
+            "detectedAt": alert.detected_at.isoformat(), "snapshotUrl": alert.snapshot_url}
+
+
 class EventConsumer:
     def __init__(self) -> None:
         self.stop_event = threading.Event()
@@ -95,9 +103,8 @@ class EventConsumer:
                 item = AlertRead.model_validate(alert).model_dump(mode="json", by_alias=True)
                 hub.broadcast_from_worker({"type": "NewAlert", "alert": item})
             if alert.notification_sent_at is None:
-                redis_client.xadd("notifications:events", {"payload": json.dumps({
-                    "event": "lv.alert.created", "alertId": alert.id, "severity": alert.severity,
-                    "title": alert.title}, ensure_ascii=False)}, maxlen=100_000, approximate=True)
+                redis_client.xadd("notifications:events", {"payload": json.dumps(created_event(alert), ensure_ascii=False)},
+                                  maxlen=100_000, approximate=True)
                 alert.notification_sent_at = now_utc()
                 db.commit()
             if alert.clip_requested_at is None:

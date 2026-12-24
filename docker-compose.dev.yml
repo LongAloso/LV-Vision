@@ -283,8 +283,10 @@ services:
     container_name: lv-notification-dev
     restart: unless-stopped
     environment:
-      <<: [*postgres-url, *python-auth]
+      <<: [*postgres-url, *python-auth, *internal-key]
       REDIS_URL: redis://redis:6379/0
+      # Trống: không gửi gì ra điện thoại, chuông trên web vẫn chạy.
+      ZALO_BOT_TOKEN: "${ZALO_BOT_TOKEN:-}"
     expose:
       - "5103"
     depends_on:

@@ -15,6 +15,7 @@ export const navGroups: { title: string; items: NavItem[] }[] = [
     { label: 'Địa điểm', to: '/places', icon: 'pi-map-marker', permission: 'Camera.Read' },
     { label: 'Vùng giám sát', to: '/scenarios', icon: 'pi-pencil', permission: 'Camera.Read' },
     { label: 'Danh mục hành vi', to: '/behaviors', icon: 'pi-list', permission: 'Behavior.Read' },
+    { label: 'Nhận tin trên điện thoại', to: '/phones', icon: 'pi-mobile', permission: 'Alert.Manage' },
     { label: 'Người dùng', to: '/users', icon: 'pi-users', permission: 'Users.Manage' },
     { label: 'Vai trò và quyền', to: '/roles', icon: 'pi-shield', permission: 'Roles.Manage' },
     { label: 'Tình trạng hệ thống', to: '/system', icon: 'pi-server', permission: 'Camera.Read' },

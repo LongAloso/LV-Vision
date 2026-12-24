@@ -22,8 +22,10 @@ COMPOSE = ["docker", "compose", "-p", PROJECT, "--env-file", "docker-compose.tes
 NEEDED_GB = 3.0
 # The accounts check comes last: it signs in so often that the next check would be refused for a minute.
 CHECKS = ["CameraService/tests/verify_phase2a.py", "DetectionPoseService/tests/verify_phase2b.py",
-          "DetectionPoseService/tests/verify_phase2b_rtsp.py", "AlertService/tests/verify_phase2c.py",
-          "NotificationService/tests/verify_phase2d.py", "ReportService/tests/verify_phase3_reports.py",
+          "DetectionPoseService/tests/verify_phase2b_rtsp.py",
+          "AlertService/tests/verify_phase2c.py",
+          "NotificationService/tests/verify_phase2d.py", "NotificationService/tests/verify_phone.py",
+          "ReportService/tests/verify_phase3_reports.py",
           "IdentityService/tests/verify_accounts.py"]
 
 
