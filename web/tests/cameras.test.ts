@@ -64,6 +64,11 @@ test('a camera only counts as watching when someone could really be noticed', ()
   assert.deepEqual(describeCamera({ state: 'live', zones: 2, blind: true }), { text: 'Không nhìn thấy gì', tone: 'critical' });
   assert.equal(describeCamera({ state: 'unreachable', zones: 2, problem: 'Sai mật khẩu' }).text, 'Sai mật khẩu');
   assert.equal(describeCamera({ state: 'stopped', zones: 2, blind: true }).text, 'Đang dừng');
+  // Still watching, but the zones may lie wrong; without zones there is nothing to lie wrong.
+  assert.deepEqual(describeCamera({ state: 'live', zones: 2, moved: true }), { text: 'Có thể đã bị xê dịch', tone: 'warning' });
+  assert.equal(describeCamera({ state: 'live', zones: 2, moved: true, blind: true }).text, 'Không nhìn thấy gì');
+  assert.equal(describeCamera({ state: 'live', zones: 0, moved: true }).text, 'Có hình, chưa có vùng');
+  assert.ok(isWatching({ state: 'live', zones: 2, moved: true }));
   assert.deepEqual([{ zones: 2 }, { zones: 2, blind: true }, { zones: 0 }].map(item => isWatching({ state: 'live', ...item })), [true, false, false]);
   assert.equal(isWatching({ state: 'connecting', zones: 2 }), false);
 });

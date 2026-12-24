@@ -78,6 +78,14 @@ class LiveReadingTests(unittest.TestCase):
             worker._consume(QueueingCamera(25), 0.1)
         self.assertEqual([False, True, False], [*seen, worker.counters()["blind"]])
 
+    def test_a_moved_camera_is_reported_and_the_video_break_reaches_the_view(self):
+        view = mock.Mock(moved=True)
+        worker = StreamWorker("cam", {"rtspUrl": "x"}, Detector(), CameraClient(), view)
+        worker._consume(QueueingCamera(25, frames=10), 0.04)
+        self.assertTrue(worker.counters()["moved"])
+        self.assertGreater(view.update.call_count, 3)
+        self.assertEqual("pause", view.method_calls[-1][0])
+
     def run_worker(self, camera, detector, seconds, client=None):
         worker = StreamWorker("cam", {"rtspUrl": "x"}, detector, client or CameraClient())
         threading.Timer(seconds, worker.stop_event.set).start()

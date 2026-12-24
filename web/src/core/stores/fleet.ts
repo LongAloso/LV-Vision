@@ -11,6 +11,8 @@ interface Stream {
   problem?: string | null; retryInSec?: number | null;
   /** The picture arrives but shows nothing: covered lens or pitch dark. */
   blind?: boolean;
+  /** It looks elsewhere than when its view was learned, so the zones may lie wrong. */
+  moved?: boolean;
 }
 
 /** A camera that opens but sends no picture has no failure reason; after this long it counts as unreachable. */
@@ -48,9 +50,11 @@ export const isResting = (cameraId: string) =>
   cameraState(cameraId) === 'live' && !isBlind(cameraId) && activeZones(cameraId).length > 0 && !zonesOnDuty(cameraId);
 export const isBlind = (cameraId: string) =>
   cameraState(cameraId) === 'live' && !!streams.value?.find(item => item.cameraId === cameraId)?.blind;
+export const isMoved = (cameraId: string) => cameraState(cameraId) === 'live' && !isBlind(cameraId)
+  && activeZones(cameraId).length > 0 && !!streams.value?.find(item => item.cameraId === cameraId)?.moved;
 const condition = (cameraId: string) => ({
   state: cameraState(cameraId), zones: activeZones(cameraId).length,
-  onDuty: zonesOnDuty(cameraId), blind: isBlind(cameraId), problem: cameraProblem(cameraId).label });
+  onDuty: zonesOnDuty(cameraId), blind: isBlind(cameraId), moved: isMoved(cameraId), problem: cameraProblem(cameraId).label });
 export const cameraStatus = (cameraId: string) => describeCamera(condition(cameraId));
 export const isWatched = (cameraId: string) => isWatching(condition(cameraId));
 export const detectorDown = computed(() => fleetLoaded.value && streams.value === null);
@@ -89,6 +93,11 @@ export async function startCamera(cameraId: string): Promise<void> {
 }
 export async function stopCamera(cameraId: string): Promise<void> {
   await http.post('/detect/pose/streams/stop', { cameraId });
+  await loadFleet();
+}
+
+export async function acceptView(cameraId: string): Promise<void> {
+  await http.post(`/detect/pose/streams/${cameraId}/accept-view`);
   await loadFleet();
 }
 

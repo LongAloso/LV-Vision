@@ -26,6 +26,7 @@ from app.streaming.latest_frame import Frame, FrameGrabber
 from app.streaming.preview import annotate_preview
 from app.streaming.scene import SceneWatch
 from app.streaming.status_reporter import StatusReporter
+from app.streaming.view import ViewWatch
 
 
 LOG = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ REFUSED_PAUSES = (60, 300, 900)
 
 class StreamWorker:
     def __init__(self, camera_id: str, runtime: dict, detector: PoseDetector,
-                 camera_client: CameraServiceClient) -> None:
+                 camera_client: CameraServiceClient, view: ViewWatch | None = None) -> None:
         self.camera_id = camera_id
         self.runtime = runtime
         self.scenarios = active_scenarios(runtime)
@@ -77,6 +78,7 @@ class StreamWorker:
         self.connections = 0
         self.step_ms: dict[str, float] = {}
         self.scene = SceneWatch()
+        self.view = view or ViewWatch()
 
     def start(self) -> None:
         self.status.start()
@@ -107,7 +109,7 @@ class StreamWorker:
         return {"framesReceived": received, "framesAnalyzed": self.analyzed,
                 "framesDropped": max(0, received - self.analyzed),
                 "reconnects": max(0, self.connections - 1), "stepMs": dict(self.step_ms),
-                "problem": self.problem, "blind": self.scene.blind,
+                "problem": self.problem, "blind": self.scene.blind, "moved": self.view.moved,
                 "retryInSec": max(0, round(self.next_try_at - time.monotonic())) if self.problem else None}
 
     def update_status(self, fps: float, p50: float, p95: float, active: bool) -> None:
@@ -167,6 +169,7 @@ class StreamWorker:
                     continue
                 self.connected = True
                 self.scene.update(frame.image, frame.read_at)
+                self.view.update(frame.image, frame.read_at)
                 now = time.monotonic()
                 next_turn = max(next_turn + interval, now)
                 # self.scenarios may be replaced at any time by apply()
@@ -191,6 +194,7 @@ class StreamWorker:
         finally:
             self.connected = False
             self.scene.reset()
+            self.view.pause()
             grabber.stop()
             self.received_before += grabber.received
             self.grabber = None

@@ -139,7 +139,7 @@ camera-service :5101
   GET    /api/cameras/{id}/runtime      # nội bộ, X-Internal-Key; trả RTSP + scenario đang bật;
                                         # probeUrl (khi đi qua cổng video): địa chỉ camera thật để thử trước
   PUT    /api/cameras/{id}/status       # worker gửi FPS/p50/p95 với X-Internal-Key
-  POST   /api/cameras/{id}/reset-reference
+  POST   /api/cameras/{id}/reset-reference  # chỉ xóa referenceFrameUrl; web dùng /streams/{cameraId}/accept-view
   GET    /api/scenarios | POST /api/scenarios
   GET    /api/scenarios/detectors  # hành vi đã có detector và worker hoạt động
   GET    /api/scenarios/{id} | PUT /api/scenarios/{id} | DELETE /api/scenarios/{id}
@@ -158,6 +158,8 @@ detection-pose :8001 (mẫu cho mọi detector)
                               # problem: null | wrong_credentials | wrong_path | unreachable | unknown,
                               # retryInSec: số giây tới lần thử sau, null khi không có lỗi,
                               # blind: true khi vẫn có hình nhưng hình không có chi tiết nào suốt 10 giây (bị che, tối đen)
+                              # moved: true khi góc nhìn khác góc đã ghi nhớ suốt 30 giây; hết khi camera về chỗ cũ 10 giây
+  POST   /streams/{cameraId}/accept-view  # Camera.Manage; quên góc nhìn cũ, ghi nhớ lại trong khoảng 1 phút
 
 alert-service :5102
   GET    /health

@@ -3,11 +3,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { errorText, http } from '../../../core/api/http';
 import type { Camera, Health } from '../../../core/api/types';
 import { can } from '../../../core/auth/session';
-import { confirmDanger, toast, toastError } from '../../../core/feedback';
 import { formatBytes, formatTime } from '../../../core/labels';
-import { cameraStatus } from '../../../core/stores/fleet';
+import { cameraState, cameraStatus } from '../../../core/stores/fleet';
 import StateBlock from '../../../ui/StateBlock.vue';
 import StatusPill from '../../../ui/StatusPill.vue';
+import { acceptCameraView } from '../../cameras/acceptView';
 import { loadLevel, outsideState, queueName, serviceInfo } from '../domain/services';
 
 const health = ref<Health | null>(null); const error = ref(''); const busy = ref(''); const updatedAt = ref('');
@@ -27,12 +27,10 @@ async function poll() {
   if (!document.hidden) await load();
   if (!stopped) timer = window.setTimeout(poll, 5000);
 }
-async function resetReference(camera: Camera) {
-  if (!await confirmDanger({ title: `Đặt lại ảnh tham chiếu của ${camera.name}?`, action: 'Đặt lại', body: 'Ảnh tham chiếu hiện tại sẽ bị xóa. Chỉ làm khi camera đã đổi góc nhìn.' })) return;
+async function accept(camera: Camera) {
   busy.value = camera.id;
-  try { await http.post(`/cameraservice/cameras/${camera.id}/reset-reference`); toast('Đã đặt lại ảnh tham chiếu.'); await load(); }
-  catch (cause) { toastError(cause); }
-  finally { busy.value = ''; }
+  await acceptCameraView(camera);
+  busy.value = '';
 }
 onMounted(poll);
 onUnmounted(() => { stopped = true; window.clearTimeout(timer); });
@@ -66,7 +64,7 @@ onUnmounted(() => { stopped = true; window.clearTimeout(timer); });
       <div v-else class="table-scroll"><table class="table stack"><thead><tr><th>Camera</th><th>Tình trạng</th><th class="numeric">Khung hình mỗi giây</th><th class="numeric">Thời gian xử lý</th><th>Bộ xử lý AI</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
         <tbody><tr v-for="camera in health.cameras" :key="camera.id"><td data-label="Camera"><span><strong>{{ camera.name }}</strong><br /><span class="muted small">{{ camera.placeName || 'Chưa có địa điểm' }}</span></span></td><td data-label="Tình trạng"><StatusPill v-bind="cameraStatus(camera.id)" /></td>
           <td class="numeric" data-label="Khung hình mỗi giây">{{ camera.fps.toFixed(1) }} / {{ camera.targetFps }}</td><td class="numeric" data-label="Thời gian xử lý"><span title="Mức thường gặp và mức chậm nhất trong 95% số khung hình">{{ camera.p50Ms.toFixed(0) }} đến {{ camera.p95Ms.toFixed(0) }} ms</span></td><td data-label="Bộ xử lý AI"><code>{{ camera.workerId || 'Chưa có' }}</code></td>
-          <td><button v-if="can('Camera.Manage')" type="button" class="btn small" :disabled="busy === camera.id" @click="resetReference(camera)">Đặt lại ảnh tham chiếu</button></td></tr></tbody></table></div></section>
+          <td><button v-if="can('Camera.Manage') && cameraState(camera.id) === 'live'" type="button" class="btn small" :disabled="busy === camera.id" @click="accept(camera)">Góc nhìn này là đúng</button></td></tr></tbody></table></div></section>
     <details class="card tech"><summary>Thông tin cho kỹ thuật</summary><div class="card-body">
       <h3>Hàng đợi Redis</h3><p class="muted small">Số tin đang lưu trong mỗi hàng, không phải số tin còn chờ xử lý.</p>
       <dl class="facts"><div v-for="item in health.redisQueues" :key="item.name"><dt>{{ queueName(item.name) }} <code>{{ item.name }}</code></dt><dd class="num">{{ item.length ?? 'Không rõ' }}</dd></div></dl>

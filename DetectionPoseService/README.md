@@ -9,6 +9,12 @@ FastAPI đọc luồng camera, chạy một model khung xương rồi áp các l
 
 Từ gốc repo, chạy `python -m unittest discover -s DetectionPoseService/tests -p "test_*.py"` và `python DetectionPoseService/tests/verify_phase2b.py` khi stack healthy. Test luồng camera và clip cần gói trong `requirements.txt` và FFmpeg trên máy; thiếu thì unittest ghi `skipped`. Kiểm thử RTSP cần publisher mẫu như [bài học Phase 2B](../docs/learn/phase-2b-detection-pose.md). Model và giấy phép sử dụng phải được đánh giá riêng trước môi trường thực tế.
 
+## Báo khi camera bị xê dịch
+
+`app/streaming/view.py` nhớ khung cảnh trong khoảng 1 phút đầu, rồi cứ 5 giây so lại một lần. Góc nhìn khác hẳn suốt 30 giây thì trạng thái luồng có `moved: true` và web nhắc chỉnh lại. Bấm **Góc nhìn này là đúng** (`POST /streams/{id}/accept-view`) để nhớ góc mới. Khung cảnh lưu ở `EVIDENCE_DIR/.state/views/`, nên khởi động lại vẫn nhớ.
+
+Lệch nhẹ, như xoay khoảng 3 độ, thường không báo. Kiểm tra: `tests/test_view.py`; trọn luồng `python scripts/test_stack.py verify view`.
+
 ## Đo khả năng nhận ngã
 
 `scripts/measure_falls.py` chạy luật và model thật trên video công khai trong `eval-data/` (git bỏ qua), rồi đếm số lần ngã được báo và số lần báo nhầm. Cần các gói trong `requirements.txt`; máy không có thì chạy trong image của service. Từ gốc repo, bằng PowerShell:

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The guide for a first-time user. Button names here are the ones on the screens: change both together. */
 import { canOpen } from '../../core/auth/session';
-import { blindAdvice } from '../../core/cameraStatus';
+import { blindAdvice, movedAdvice } from '../../core/cameraStatus';
 import type { CameraProblem } from '../../core/cameraProblems';
 import { problemText } from '../../core/cameraProblems';
 
@@ -43,6 +43,7 @@ const problems = (['wrong_credentials', 'wrong_path', 'unreachable'] as CameraPr
 const troubles = [
   ...problems.map(item => ({ sign: item.label, advice: item.advice })),
   { sign: 'Không nhìn thấy gì', advice: blindAdvice },
+  { sign: 'Có thể đã bị xê dịch', advice: movedAdvice },
   { sign: 'Có hình, chưa có vùng', advice: 'Camera chạy bình thường nhưng chưa theo dõi gì. Hãy vẽ hoặc bật một vùng.' },
   { sign: 'Ngoài giờ giám sát', advice: 'Các vùng của camera đang ngoài giờ bạn đã chọn. Tới giờ, hệ thống tự theo dõi lại.' },
   { sign: 'Đang dừng', advice: 'Có người đã dừng camera. Bấm Bật lại trên ô hình.' },

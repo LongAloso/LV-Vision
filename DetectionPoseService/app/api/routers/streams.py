@@ -38,6 +38,17 @@ async def stop_stream(body: StreamStop, request: Request,
     return {"cameraId": body.cameraId, "state": "stopped" if stopped else "not_running"}
 
 
+@router.post("/{camera_id}/accept-view")
+async def accept_view(camera_id: str, request: Request,
+                      x_internal_key: str | None = Header(default=None),
+                      authorization: str | None = Header(default=None)) -> dict:
+    """The camera looks the right way: learn this view and stop saying it moved."""
+    await require_manage(authorization, x_internal_key)
+    if not await asyncio.to_thread(request.app.state.streams.accept_view, camera_id):
+        raise HTTPException(404, "Camera đang dừng, hãy bật lại trước")
+    return {"cameraId": camera_id, "state": "learning"}
+
+
 @router.get("")
 async def list_streams(request: Request, x_internal_key: str | None = Header(default=None),
                        authorization: str | None = Header(default=None)) -> dict:

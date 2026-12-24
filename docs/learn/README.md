@@ -14,7 +14,7 @@
 | Tái cơ cấu bên trong service | [refactor-service-internals.md](refactor-service-internals.md) | Đã chia lớp theo dependency direction; compile, 5 unit test, build, container health và kiểm tra tích hợp Phase 2A/2B đều đạt |
 | Kết nối EZVIZ C6N/TY1/TY2 | [connect-ezviz-rtsp.md](connect-ezviz-rtsp.md) | Hướng dẫn RTSP, polygon và xử lý lỗi |
 | Sao lưu và khôi phục | [backup-restore.md](backup-restore.md) | Đã sao lưu, thử vào cơ sở dữ liệu tạm, và khôi phục ghi đè thật trên bộ thử: dữ liệu trở lại y nguyên |
-| Bộ thử riêng và cổng video | [test-stack.md](test-stack.md) | Chín bài trọn luồng, gồm gửi tin ra điện thoại và báo khi máy tắt, với máy chủ giả; cổng video thử với camera giả, đang tắt |
+| Bộ thử riêng và cổng video | [test-stack.md](test-stack.md) | Mười bài trọn luồng, gồm gửi tin ra điện thoại, báo khi máy tắt và camera bị xê dịch, với máy chủ giả; cổng video thử với camera giả, đang tắt |
 | 3 — Detector và báo cáo | [phase-3-detectors-reports.md](phase-3-detectors-reports.md) | Báo cáo API/XLSX và web đã build, kiểm qua Gateway; detector mới và FaceID còn mở |
 | 4–5 | Chưa tạo | Chưa code |
 

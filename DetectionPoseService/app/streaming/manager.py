@@ -1,5 +1,6 @@
 import logging
 import threading
+from pathlib import Path
 
 import httpx
 
@@ -8,6 +9,7 @@ from app.inference.detector import PoseDetector
 from app.infrastructure.camera_client import CameraServiceClient
 from app.infrastructure.running_cameras import RunningCameras
 from app.streaming.reader import StreamWorker
+from app.streaming.view import ViewWatch
 
 
 LOG = logging.getLogger(__name__)
@@ -46,7 +48,8 @@ class StreamManager:
         runtime = self.camera_client.get_runtime(camera_id)
         if not runtime.get("rtspUrl", "").startswith(("rtsp://", "rtsps://")):
             raise ValueError("Camera không có RTSP URL")
-        worker = StreamWorker(camera_id, runtime, self.detector, self.camera_client)
+        worker = StreamWorker(camera_id, runtime, self.detector, self.camera_client,
+                              ViewWatch(self._view_file(camera_id)))
         with self.lock:
             refused = self._refusal(camera_id, asked)
             if refused:
@@ -77,6 +80,22 @@ class StreamManager:
         worker.stop()
         return True
 
+    def accept_view(self, camera_id: str) -> bool:
+        """Someone checked that the camera looks the right way; its view is learned anew."""
+        worker = self.workers.get(camera_id)
+        if worker is None:
+            return False
+        worker.view.accept()
+        return True
+
+    def _view_file(self, camera_id: str) -> Path:
+        return self.saved.path.parent / "views" / f"{camera_id}.npy"
+
+    def _forget(self, camera_id: str) -> None:
+        """The camera was deleted."""
+        self.stop(camera_id)
+        self._view_file(camera_id).unlink(missing_ok=True)
+
     def keep_running(self) -> None:
         """Start in the background: camera-service may need longer to boot than this service."""
         self.keeper.start()
@@ -103,7 +122,7 @@ class StreamManager:
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code == 404:
                     LOG.warning("Camera %s no longer exists; forgetting it", camera_id)
-                    self.stop(camera_id)
+                    self._forget(camera_id)
                 else:
                     LOG.warning("Cannot restart camera %s yet: %s", camera_id, exc.response.status_code)
             except Exception as exc:  # one bad camera must not hold back the others
@@ -125,7 +144,7 @@ class StreamManager:
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 404:
                 LOG.warning("Camera %s was deleted; stopping it", camera_id)
-                self.stop(camera_id)
+                self._forget(camera_id)
             return
         except Exception as exc:  # keep watching with the settings we have
             LOG.warning("Cannot refresh camera %s: %s", camera_id, type(exc).__name__)

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { Camera } from '../../../core/api/types';
 import { can } from '../../../core/auth/session';
-import { blindAdvice } from '../../../core/cameraStatus';
-import { activeZones, cameraProblem, cameraState, cameraStatus, isBlind, isWatched } from '../../../core/stores/fleet';
+import { blindAdvice, movedAdvice } from '../../../core/cameraStatus';
+import { acceptCameraView } from '../acceptView';
+import { activeZones, cameraProblem, cameraState, cameraStatus, isBlind, isMoved, isWatched } from '../../../core/stores/fleet';
 
 const props = defineProps<{ camera: Camera; frame?: string; busy: boolean; focused: boolean }>();
 defineEmits<{ start: []; stop: []; focus: [] }>();
@@ -13,6 +14,13 @@ const problem = computed(() => cameraProblem(props.camera.id));
 const status = computed(() => cameraStatus(props.camera.id));
 const watched = computed(() => isWatched(props.camera.id));
 const blind = computed(() => isBlind(props.camera.id));
+const moved = computed(() => isMoved(props.camera.id));
+const accepting = ref(false);
+async function accept() {
+  accepting.value = true;
+  await acceptCameraView(props.camera);
+  accepting.value = false;
+}
 </script>
 
 <template>
@@ -39,6 +47,8 @@ const blind = computed(() => isBlind(props.camera.id));
       <span class="badge" :class="status.tone"><i aria-hidden="true" />{{ status.text }}</span>
       <p v-if="blind" class="blind" role="alert"><i class="pi pi-eye-slash" aria-hidden="true" />{{ blindAdvice }}</p>
     </div>
+    <div v-if="moved" class="moved" role="alert"><i class="pi pi-exclamation-triangle" aria-hidden="true" /><p>{{ movedAdvice }}</p>
+      <button v-if="can('Camera.Manage')" type="button" class="action" :disabled="accepting" @click="accept">Góc nhìn này là đúng</button></div>
     <footer>
       <div class="name"><h2>{{ camera.name }}</h2><p>{{ zones ? `${zones} vùng giám sát đang bật` : 'Chưa có vùng nào được bật' }}</p></div>
       <div class="actions">
@@ -65,6 +75,8 @@ const blind = computed(() => isBlind(props.camera.id));
 .badge.ok i { background: var(--brand); } .badge.warning i { background: #f3b953; } .badge.critical i { background: #ff6b73; }
 .blind { position: absolute; inset: auto 24px 24px; display: flex; gap: 10px; padding: 10px 14px; border-radius: var(--radius-sm); background: #0b1311e6; font-size: .88rem; }
 .blind .pi { margin-top: 3px; color: #ff6b73; }
+.moved { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 10px 16px; background: #f3b95324; font-size: .88rem; }
+.moved .pi { color: #f3b953; } .moved p { flex: 1 1 260px; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 12px 16px; flex-wrap: wrap; }
 .name { min-width: 0; flex: 1 1 160px; }
 .name h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }

@@ -18,7 +18,8 @@ if not MISSING:
 class Worker:
     """Stands in for StreamWorker: a thread that lives until it is stopped."""
 
-    def __init__(self, camera_id, runtime, *_):
+    def __init__(self, camera_id, runtime, _detector, _client, view):
+        self.view = view
         self.camera_id, self.runtime, self.connected, self.buffer = camera_id, runtime, False, []
         self.applied = []
         self.done = threading.Event()
@@ -248,6 +249,33 @@ class RestartTests(unittest.TestCase):
         manager.refresh()
         self.assertEqual([], self.running(manager))
         self.assertEqual(set(), RunningCameras(self.file).load())
+
+    def test_the_view_of_a_camera_is_kept_until_the_camera_is_deleted(self):
+        manager = self.boot()
+        manager.start("cam-1")
+        view = manager.workers["cam-1"].view.path
+        view.parent.mkdir()
+        view.write_bytes(b"view")
+        self.service.url = "rtsp://other"
+        manager.refresh()
+        manager.stop("cam-1")
+        manager.start("cam-1")
+        manager.start("cam-2")
+        self.assertEqual(view, manager.workers["cam-1"].view.path)
+        self.assertNotEqual(view, manager.workers["cam-2"].view.path)
+        self.assertTrue(view.exists())
+        self.service.failures["cam-1"] = http_error(404)
+        manager.refresh()
+        self.assertFalse(view.exists())
+
+    def test_accepting_the_view_needs_a_running_camera(self):
+        manager = self.boot()
+        manager.start("cam-1")
+        manager.workers["cam-1"].view.moved = True
+        self.assertTrue(manager.accept_view("cam-1"))
+        self.assertFalse(manager.workers["cam-1"].view.moved)
+        manager.stop("cam-1")
+        self.assertFalse(manager.accept_view("cam-1"))
 
     def test_address_removed_from_a_running_camera_keeps_it_running(self):
         manager = self.boot()
