@@ -93,8 +93,25 @@ Người dùng web không thấy gì khác. Luật báo động giữ nguyên.
 ### A6. Đưa lên máy thật (S)
 - Thứ tự: build sẵn, dừng bộ nhận diện cũ, chờ hàng đợi hết, sao lưu dữ liệu, gỡ container cũ, bật các service mới. Không có giám sát trong lúc chuyển.
 - Đạt khi: chỉ có một bộ nhận diện chạy; số camera, vùng, cảnh báo không đổi; 51 ảnh và 46 clip cũ đều tải được (kiểm bằng mã trả về, không mở xem hình); camera thật có hình.
-- Quay lại khi hỏng: bật image cũ (nhãn `before-rename`) với file compose cũ, và chạy lệnh đổi ngược địa chỉ đã thử ở A5.
-- **Chờ:** A5 và dây mạng camera đã cắm lại
+- Người dùng tự chạy, lần lượt từng lệnh trong thư mục dự án. `docker-compose.local.yml` chỉ có trên máy này, giữ cổng và giới hạn bộ nhớ đang dùng:
+
+```powershell
+docker stop lv-detection-sitting-dev
+python scripts/backup.py backup
+docker rm lv-detection-sitting-dev
+docker compose -f docker-compose.dev.yml -f docker-compose.local.yml up -d --no-deps --wait identityservice detection-pose camera-service alert-service system-service apigateway web
+```
+
+- Quay lại khi hỏng: dừng và gỡ `lv-detection-pose-dev`, dừng `lv-alert-dev` và `lv-camera-dev`, chạy lệnh dưới trong PostgreSQL, rồi bật các image nhãn `before-rename` bằng file compose của commit `7793320`. Đã thử ở A5.
+
+```sql
+BEGIN;
+UPDATE alert.alerts SET snapshot_url = '/detect/sitting/' || substr(snapshot_url, length('/detect/pose/') + 1) WHERE snapshot_url LIKE '/detect/pose/%';
+UPDATE alert.alerts SET clip_url = '/detect/sitting/' || substr(clip_url, length('/detect/pose/') + 1) WHERE clip_url LIKE '/detect/pose/%';
+UPDATE camera.scenarios SET detector_url = 'http://detection-sitting:8001/detect' WHERE detector_url = 'http://detection-pose:8001/detect';
+COMMIT;
+```
+- **Chờ:** A5. Camera mất mạng vẫn đưa lên được, nhưng phải kiểm tra hình thật khi cắm lại dây
 
 ### B1. Tách báo cáo khỏi bảng cảnh báo (S)
 - `AlertService` tạo view `alert.report_alerts` khi khởi động, gồm đúng 11 cột: `id`, `detected_at`, `camera_id`, `camera_name`, `place_name`, `behavior_code`, `behavior_name`, `severity`, `status`, `zone_id`, `confidence`.
