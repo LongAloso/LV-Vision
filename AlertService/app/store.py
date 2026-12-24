@@ -86,6 +86,12 @@ class Remediation(Base):
     alert: Mapped[Alert] = relationship(back_populates="remediations")
 
 
+# All that ReportService may read (docs/API-CONTRACT.md). PostgreSQL refuses to drop or retype a column used
+# here, so the alert table cannot change under the reports unnoticed. New columns may only be added at the end.
+REPORT_VIEW = """CREATE OR REPLACE VIEW alert.report_alerts AS
+SELECT id, detected_at, camera_id, camera_name, place_name, behavior_code, behavior_name, severity, status, zone_id,
+       confidence FROM alert.alerts"""
+
 engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
 
 
@@ -99,6 +105,7 @@ def initialize() -> None:
         for column in ("snapshot_url", "clip_url"):
             connection.execute(text(f"UPDATE alert.alerts SET {column} = '/detect/pose/' || substr({column}, "
                                     f"length('/detect/sitting/') + 1) WHERE {column} LIKE '/detect/sitting/%'"))
+        connection.execute(text(REPORT_VIEW))
     with Session(engine) as session:
         sitting = dict(code="PERSON_SITTING", name_vi="Người đang ngồi", name_en="Person sitting",
                        detect_template="POSTURE_STATE", zone_type="Lối đi")

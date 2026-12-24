@@ -17,6 +17,8 @@ router = APIRouter(prefix="/api/statistics", tags=["statistics"])
 # Vietnam has no daylight saving time, so a fixed offset matches the zone name PostgreSQL uses.
 VIETNAM = timezone(timedelta(hours=7))
 VIETNAM_ZONE = "Asia/Ho_Chi_Minh"
+# A view AlertService keeps for reports; its own tables are none of our business.
+ALERTS = "alert.report_alerts"
 # Only these say whether an alert was right. Counting alerts nobody judged would flatter the rate.
 FINISHED = "('CLOSED','FALSE_POSITIVE')"
 BY_BEHAVIOR = ("behavior_code AS code, behavior_name AS name", "behavior_code, behavior_name", "count DESC, code")
@@ -59,7 +61,7 @@ def query_group(db: Connection, where: str, params: dict, columns: str, group: s
     sql = text(f"SELECT {columns}, COUNT(*) AS count, "
                f"COUNT(*) FILTER (WHERE status IN {FINISHED}) AS handled, "
                f"COUNT(*) FILTER (WHERE status = 'FALSE_POSITIVE') AS \"falsePositive\" "
-               f"FROM alert.alerts WHERE {where} "
+               f"FROM {ALERTS} WHERE {where} "
                f"GROUP BY {group} ORDER BY {order}")
     return [dict(row) for row in db.execute(sql, params).mappings()]
 
@@ -78,7 +80,7 @@ def summary(from_date: date | None = Query(None, alias="from"),
                              f"COUNT(*) FILTER (WHERE status IN {FINISHED}) AS handled, "
                              f"COUNT(*) FILTER (WHERE status IN ('NEW','ASSIGNED','ACKNOWLEDGED')) AS open, "
                              f"COUNT(*) FILTER (WHERE severity = 'CRITICAL') AS critical "
-                             f"FROM alert.alerts WHERE {where}"), params).mappings().one()
+                             f"FROM {ALERTS} WHERE {where}"), params).mappings().one()
     daily_rows = query_group(db, where, params, f"(detected_at AT TIME ZONE '{VIETNAM_ZONE}')::date AS day",
                              "day", "day")
     daily_counts = {row["day"]: row["count"] for row in daily_rows}
@@ -107,12 +109,12 @@ def export_excel(from_date: date | None = Query(None, alias="from"),
                  _: dict = Depends(require_alert_read), db: Connection = Depends(get_connection)) -> StreamingResponse:
     start, end = period(from_date, to_date)
     where, params = filters(start, end, camera_id, behavior_code, severity)
-    count = db.execute(text(f"SELECT COUNT(*) FROM alert.alerts WHERE {where}"), params).scalar_one()
+    count = db.execute(text(f"SELECT COUNT(*) FROM {ALERTS} WHERE {where}"), params).scalar_one()
     if count > 10000:
         raise HTTPException(422, "Có hơn 10.000 cảnh báo; hãy thu hẹp bộ lọc trước khi xuất Excel")
     rows = db.execute(text(f"SELECT id, detected_at, camera_name, place_name, behavior_code, "
                            f"behavior_name, severity, status, zone_id, confidence "
-                           f"FROM alert.alerts WHERE {where} ORDER BY detected_at DESC, id DESC"), params)
+                           f"FROM {ALERTS} WHERE {where} ORDER BY detected_at DESC, id DESC"), params)
     book = Workbook(write_only=True)
     sheet = book.create_sheet("Cảnh báo")
     sheet.append(["Mã", "Thời gian (giờ Việt Nam)", "Camera", "Địa điểm", "Mã hành vi", "Hành vi",

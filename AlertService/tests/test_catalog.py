@@ -48,6 +48,29 @@ class StartTests(unittest.TestCase):
                 db.execute(text("DROP SCHEMA alert CASCADE"))
             engine.dispose()
 
+    def test_reports_read_a_view_whose_columns_cannot_disappear_unnoticed(self):
+        from sqlalchemy import text
+        from sqlalchemy.exc import InternalError, OperationalError
+
+        from app.store import engine, initialize
+
+        with engine.begin() as db:
+            db.execute(text("CREATE SCHEMA alert"))  # fails, on purpose, on a database already in use
+        try:
+            for _ in range(2):  # every service start runs it again
+                initialize()
+            with engine.connect() as db:
+                # ReportService builds the same view in its own tests: change both together.
+                self.assertEqual(["id", "detected_at", "camera_id", "camera_name", "place_name", "behavior_code",
+                                  "behavior_name", "severity", "status", "zone_id", "confidence"],
+                                 list(db.execute(text("SELECT * FROM alert.report_alerts")).keys()))
+            with self.assertRaisesRegex((InternalError, OperationalError), "report_alerts"), engine.begin() as db:
+                db.execute(text("ALTER TABLE alert.alerts DROP COLUMN camera_name"))
+        finally:
+            with engine.begin() as db:
+                db.execute(text("DROP SCHEMA alert CASCADE"))
+            engine.dispose()
+
     def test_start_adds_missing_behaviours_and_keeps_what_people_changed(self):
         from sqlalchemy import select, text
         from sqlalchemy.orm import Session

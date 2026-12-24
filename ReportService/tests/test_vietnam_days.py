@@ -19,6 +19,7 @@ try:
     from openpyxl import load_workbook
     from sqlalchemy import text
 
+    from app.main import health
     from app.routers.statistics import export_excel, period, summary
     from app.store import engine
     MISSING = False
@@ -52,18 +53,20 @@ class DatabaseTests(unittest.TestCase):
     def setUpClass(cls):
         with engine.begin() as db:
             db.execute(text("CREATE SCHEMA alert"))  # fails, on purpose, on a database already in use
-            db.execute(text("CREATE TABLE alert.alerts (id text, detected_at timestamptz, camera_id text, "
+            # Exactly the view AlertService offers (StartTests there). There is no alert.alerts on purpose.
+            db.execute(text("CREATE TABLE alert.stored (id text, detected_at timestamptz, camera_id text, "
                             "camera_name text, place_name text, behavior_code text, behavior_name text, "
                             "severity text, status text, zone_id text, confidence float)"))
+            db.execute(text("CREATE VIEW alert.report_alerts AS SELECT * FROM alert.stored"))
             for name, moment in (("late-22", at(22, 23, 59)), ("midnight-23", at(23, 0)), ("six-23", at(23, 6)),
                                  ("late-23", at(23, 23, 59)), ("midnight-24", at(24, 0))):
-                db.execute(text("INSERT INTO alert.alerts VALUES (:id, :at, 'c', 'Cam', NULL, 'SIT', 'Ngồi', "
+                db.execute(text("INSERT INTO alert.stored VALUES (:id, :at, 'c', 'Cam', NULL, 'SIT', 'Ngồi', "
                                 "'WARNING', 'NEW', 'z', .9)"), {"id": name, "at": moment})
             for number, (camera, behavior, status) in enumerate([
                     ("door", "FALL", "CLOSED"), ("door", "FALL", "FALSE_POSITIVE"), ("door", "SIT", "CLOSED"),
                     ("yard", "FALL", "FALSE_POSITIVE"), ("yard", "FALL", "NEW"), ("yard", "FALL", "ACKNOWLEDGED"),
                     ("yard", "SIT", "ASSIGNED")]):
-                db.execute(text("INSERT INTO alert.alerts VALUES (:id, :at, :camera, :camera, NULL, :behavior, "
+                db.execute(text("INSERT INTO alert.stored VALUES (:id, :at, :camera, :camera, NULL, :behavior, "
                                 ":behavior, 'WARNING', :status, 'z', .9)"),
                            {"id": f"judged-{number}", "at": at(10, 9), "camera": camera, "behavior": behavior,
                             "status": status})
@@ -77,6 +80,9 @@ class DatabaseTests(unittest.TestCase):
     def report(self, first, last):
         with engine.connect() as db:
             return summary(date(2026, 12, first), date(2026, 12, last), None, None, None, {}, db)
+
+    def test_health_asks_only_for_what_reports_need(self):
+        self.assertEqual("OK", health()["status"])
 
     def test_six_in_the_morning_belongs_to_the_same_day(self):
         report = self.report(22, 24)

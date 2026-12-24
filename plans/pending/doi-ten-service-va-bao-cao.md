@@ -136,11 +136,11 @@ COMMIT;
 
 | Bước | Trạng thái |
 |---|---|
-| A1 | Xong. Commit `7793320`, chưa đẩy lên GitHub |
+| A1 | Xong. Commit `7793320` |
 | A2 | Xong. 187 file trong `eval-data` vẫn được che, không liên kết nào hỏng |
 | A3 | Xong. 183 bài kiểm tra đạt |
 | A4 | Xong. Tên cũ chỉ còn ở ba chỗ chuyển dữ liệu và bài kiểm tra của chúng |
 | A5 | Xong. Nâng từ bản cũ: ảnh, clip, vùng cũ dùng được. Khôi phục bản sao lưu cũ và quay về bản cũ đều được. Bảy bài trọn luồng đạt |
-| A6 | Chưa làm |
-| B1 | Chưa làm |
-| B2 | Chưa làm |
+| A6 | Đã đưa lên lúc 10:11 ngày 2026-12-24. Số liệu không đổi, 51 ảnh và 46 clip cũ tải được. Còn chờ xem hình camera thật khi có mạng |
+| B1 | Xong. Báo cáo và Excel giống hệt trước khi sửa. Khôi phục bản sao lưu cũ và quay về bản cũ đều được. Bảy bài trọn luồng đạt |
+| B2 | Đã đưa lên lúc 10:38 ngày 2026-12-24. Báo cáo và nội dung Excel trên dữ liệu thật giống hệt trước khi đưa lên |

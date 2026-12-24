@@ -14,12 +14,12 @@ Trang **Tổng quan an toàn** đếm cảnh báo thật đã lưu. Trang **Báo
 ## 3. Luồng
 
 ```text
-AlertService → PostgreSQL alert.alerts
+AlertService → PostgreSQL alert.alerts → view alert.report_alerts
 Web → Gateway /reportservice/* → ReportService :5104 → SQL chỉ đọc → JSON / XLSX
                                   ↘ IdentityService /api/auth/me kiểm phiên/quyền
 ```
 
-`ReportService` chỉ phụ thuộc schema `alert.alerts`; không ghi bảng của service khác. Gateway đã có route `/reportservice/{everything}`. Compose khởi động ReportService sau AlertService healthy.
+`ReportService` chỉ đọc view `alert.report_alerts` do `AlertService` tạo, nên đổi bảng cảnh báo không làm hỏng báo cáo mà không ai biết; không ghi bảng của service khác. Gateway đã có route `/reportservice/{everything}`. Compose khởi động ReportService sau AlertService healthy.
 
 ## 4. File sẽ code và đoạn code chính
 

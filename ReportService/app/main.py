@@ -26,5 +26,5 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
 @app.get("/health")
 def health() -> dict:
     with engine.connect() as connection:
-        connection.execute(text("SELECT 1 FROM alert.alerts LIMIT 1"))
+        connection.execute(text("SELECT 1 FROM alert.report_alerts LIMIT 1"))
     return {"status": "OK", "service": "report-service"}
