@@ -95,6 +95,26 @@ services:
     restart: "no"
     image: lv-vision-system-service:latest
     pull_policy: never
+    environment: # Luôn là máy chủ giả, kể cả khi máy có địa chỉ báo thật.
+      OUTSIDE_PING_URL: http://fake-outside:8091/test-only-ping-id
+      OUTSIDE_EVERY_SECONDS: "2"
+      OUTSIDE_BROKEN_SECONDS: "15"
+
+  # Nơi theo dõi giả, thay cho dịch vụ thật bên ngoài.
+  fake-outside:
+    container_name: lv-fake-outside-test
+    restart: "no"
+    image: lv-vision-system-service:latest
+    pull_policy: never
+    command: ["python", "/tests/fake_outside.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8091/control', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["127.0.0.1:28091:8091"]
+    volumes:
+      - ./SystemService/tests/fake_outside.py:/tests/fake_outside.py:ro
 
   web:
     container_name: lv-web-test

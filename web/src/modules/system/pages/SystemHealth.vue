@@ -8,10 +8,11 @@ import { formatBytes, formatTime } from '../../../core/labels';
 import { cameraStatus } from '../../../core/stores/fleet';
 import StateBlock from '../../../ui/StateBlock.vue';
 import StatusPill from '../../../ui/StatusPill.vue';
-import { loadLevel, queueName, serviceInfo } from '../domain/services';
+import { loadLevel, outsideState, queueName, serviceInfo } from '../domain/services';
 
 const health = ref<Health | null>(null); const error = ref(''); const busy = ref(''); const updatedAt = ref('');
 const broken = computed(() => health.value?.services.filter(item => item.status !== 'OK') || []);
+const outside = computed(() => health.value ? outsideState(health.value.outside) : null);
 const resources = computed(() => health.value ? [
   { name: 'Bộ xử lý (CPU)', percent: health.value.resources.cpuPercent },
   { name: 'Bộ nhớ (RAM)', percent: health.value.resources.memoryPercent },
@@ -53,6 +54,9 @@ onUnmounted(() => { stopped = true; window.clearTimeout(timer); });
         <section class="card"><div class="card-head"><h2>Máy chủ</h2></div>
           <div class="card-body meters"><div v-for="item in resources" :key="item.name"><div class="line"><strong>{{ item.name }}</strong><span class="num">{{ item.percent.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) }}% <span class="muted">{{ loadLevel(item.percent).text }}</span></span></div><div class="track" aria-hidden="true"><span :class="loadLevel(item.percent).tone" :style="{ width: `${Math.min(100, item.percent)}%` }" /></div></div>
             <p class="muted small">Chưa đo được card đồ họa (GPU). AI đang chạy bằng CPU.</p></div></section>
+        <section v-if="outside" class="card"><div class="card-head"><h2>Báo khi máy này tắt</h2><StatusPill :tone="outside.tone" :text="outside.text" /></div>
+          <div class="card-body"><p v-if="outside.detail">{{ outside.detail }}</p>
+            <p class="muted small">Một dịch vụ bên ngoài gửi email khi không thấy máy này trong khoảng 10 phút.<template v-if="health.outside.lastSentAt"> Lần báo gần nhất lúc <span class="num">{{ formatTime(health.outside.lastSentAt) }}</span>.</template></p></div></section>
         <section class="card"><div class="card-head"><h2>Lưu ảnh và clip</h2></div>
           <dl class="card-body facts"><div><dt>Đang dùng</dt><dd>{{ formatBytes(health.storage.usedBytes) }}</dd></div><div><dt>Ổ đĩa còn trống</dt><dd>{{ formatBytes(health.storage.freeBytes) }}</dd></div><div><dt>Mục tiêu lưu</dt><dd>{{ health.storage.retentionDays }} ngày</dd></div><div><dt>Ước tính cho 30 ngày</dt><dd>{{ health.storage.estimated30DayBytes === null ? 'Chưa đủ dữ liệu' : formatBytes(health.storage.estimated30DayBytes) }}</dd></div><div><dt>Tự xóa dữ liệu cũ</dt><dd>{{ health.storage.cleanupEnabled ? 'Đang bật' : 'Đang tắt' }}</dd></div><div v-if="health.storage.expiredFiles"><dt>Đã quá {{ health.storage.retentionDays }} ngày</dt><dd>{{ health.storage.expiredFiles }} ảnh và clip ({{ formatBytes(health.storage.expiredBytes || 0) }})</dd></div></dl></section>
       </div>

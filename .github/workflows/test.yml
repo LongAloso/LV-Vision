@@ -54,7 +54,8 @@ jobs:
           for test in CameraService/tests/test_scenarios.py CameraService/tests/test_video_gateway.py AlertService/tests/test_catalog.py \
                       AlertService/tests/test_created_event.py NotificationService/tests/test_delivery.py \
                       NotificationService/tests/test_pairing.py NotificationService/tests/test_camera_watch.py \
-                      ReportService/tests/test_vietnam_days.py SystemService/tests/test_storage_status.py; do
+                      ReportService/tests/test_vietnam_days.py SystemService/tests/test_storage_status.py \
+                      SystemService/tests/test_outside.py; do
             "$RUNNER_TEMP/${test%%/*}/bin/python" "$test" 2>&1 | tee -a result.txt
           done
           ! grep -q "skipped=" result.txt

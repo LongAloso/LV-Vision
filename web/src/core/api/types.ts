@@ -35,7 +35,10 @@ export interface Behavior {
   isActive: boolean; isSystem: boolean; parameters: Record<string, unknown>;
 }
 export interface Notification { id: string; alertId: string; title: string; severity: string; createdAt: string; isRead: boolean }
+/** The watcher outside the house that sends an email when this computer goes silent. */
+export interface Outside { configured: boolean; problem: string | null; broken: string[]; lastSentAt: string | null }
 export interface Health {
+  outside: Outside;
   services: { name: string; status: string; detail: string; latencyMs: number | null }[];
   cameras: Camera[]; workers: { cameraId: string; state?: string; fps?: number }[];
   redisQueues: { name: string; length: number | null }[]; plcDevices: unknown[];

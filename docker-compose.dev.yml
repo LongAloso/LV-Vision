@@ -307,6 +307,8 @@ services:
       <<: [*internal-key, *python-auth]
       REDIS_URL: redis://redis:6379/0
       EVIDENCE_DIR: /data/evidence
+      # Trống: không ai biết khi máy này tắt.
+      OUTSIDE_PING_URL: "${OUTSIDE_PING_URL:-}"
     expose:
       - "5108"
     volumes:

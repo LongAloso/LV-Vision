@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -13,8 +14,8 @@ import psutil
 from fastapi import Depends, FastAPI, Header, HTTPException
 from redis import Redis
 
+from app.outside import Outside, broken_parts
 
-app = FastAPI(title="LV-Vision System Service")
 REDIS = Redis.from_url(os.getenv("REDIS_URL", "redis://redis:6379/0"), socket_timeout=3)
 SERVICES = {
     "identity": "http://identityservice:5000/health/live",
@@ -29,6 +30,37 @@ SERVICES = {
 }
 STREAMS = ("analytics:events", "vision:clip:jobs", "notifications:events", "behavior:dryrun:jobs", "plc:commands")
 EVIDENCE = Path(os.getenv("EVIDENCE_DIR", "/data/evidence"))
+
+
+def ask(address: str) -> dict | None:
+    try:
+        response = httpx.get(address, headers={"X-Internal-Key": os.getenv("INTERNAL_API_KEY", "")}, timeout=5)
+        return response.json() if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def redis_answers() -> bool:
+    try:
+        return bool(REDIS.ping())
+    except Exception:
+        return False
+
+
+outside_watch = Outside(
+    os.getenv("OUTSIDE_PING_URL", ""),
+    lambda: broken_parts(ask, redis_answers, {**SERVICES, "zalo": "http://notification-service:5103/api/phones/internal/status"}),
+    every=float(os.getenv("OUTSIDE_EVERY_SECONDS") or 120), broken_after=float(os.getenv("OUTSIDE_BROKEN_SECONDS") or 300))
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    outside_watch.start()
+    yield
+    outside_watch.stop()
+
+
+app = FastAPI(title="LV-Vision System Service", lifespan=lifespan)
 
 
 async def authorize(authorization: str | None = Header(None)) -> dict:
@@ -109,6 +141,8 @@ def storage_status() -> dict:
 
 @app.get("/health")
 def health() -> dict:
+    if not outside_watch.healthy:
+        raise HTTPException(503, "Luồng báo ra bên ngoài đã dừng")
     return {"status": "OK", "service": "system-service"}
 
 
@@ -144,5 +178,5 @@ async def system_health(_: dict = Depends(authorize)) -> dict:
         "resources": {"scope": "host visible from container", "cpuPercent": psutil.cpu_percent(interval=0.1),
                       "memoryPercent": memory.percent, "diskPercent": round(disk.used / disk.total * 100, 1),
                       "gpu": None},
-        "storage": await asyncio.to_thread(storage_status),
+        "storage": await asyncio.to_thread(storage_status), "outside": outside_watch.status(),
     }

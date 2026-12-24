@@ -71,6 +71,7 @@ const troubles = [
         <li>Phát hiện ngã và nằm bất động còn thử nghiệm: <strong>có thể bỏ sót</strong>. Đừng dùng nó thay cho người trông.</li>
         <li>Người bị che khuất, ở quá xa hoặc trong chỗ quá tối có thể không được nhận ra.</li>
         <li>Tin gửi ra điện thoại <strong>có thể tới muộn hoặc không tới</strong>: điện thoại tắt tiếng, mất mạng, hoặc Zalo gặp lỗi.</li>
+        <li>Máy chủ tắt, ngủ hoặc mất mạng thì <strong>không có giám sát và không có tin Zalo</strong>. Muốn nhận email khi đó, phải bật “Báo khi máy này tắt” ở trang Tình trạng hệ thống.</li>
       </ul>
     </section>
   </div>

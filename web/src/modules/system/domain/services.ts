@@ -1,3 +1,6 @@
+import type { Outside } from '../../../core/api/types';
+import type { Tone } from '../../../core/labels';
+
 /** What each service does for the person reading the page, and what stops when it stops. */
 const services: Record<string, { name: string; impact: string }> = {
   identity: { name: 'Đăng nhập', impact: 'Không ai đăng nhập được.' },
@@ -17,6 +20,14 @@ const queues: Record<string, string> = {
   'behavior:dryrun:jobs': 'Chạy thử hành vi', 'plc:commands': 'Lệnh thiết bị PLC',
 };
 export const queueName = (key: string) => queues[key] || key;
+
+export function outsideState(outside: Outside): { text: string; tone: Tone; detail: string } {
+  if (!outside.configured) return outside.problem === 'Địa chỉ báo không đúng dạng.' ? { text: 'Sai địa chỉ', tone: 'critical', detail: outside.problem }
+    : { text: 'Chưa bật', tone: 'warning', detail: 'Máy này tắt, ngủ hoặc mất mạng thì không ai được báo.' };
+  if (outside.problem) return { text: 'Có lỗi', tone: 'critical', detail: outside.problem };
+  if (!outside.lastSentAt) return { text: 'Đang chờ lần đầu', tone: 'warning', detail: '' };
+  return { text: 'Đang bật', tone: 'ok', detail: outside.broken.length ? `Đang hỏng: ${outside.broken.join(', ')}. Hỏng quá 5 phút thì có email.` : '' };
+}
 
 export function loadLevel(percent: number): { text: string; tone: 'ok' | 'warning' | 'critical' } {
   if (percent >= 90) return { text: 'Quá cao', tone: 'critical' };
