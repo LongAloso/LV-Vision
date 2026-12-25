@@ -96,6 +96,12 @@ services:
     image: lv-vision-model-service:latest
     pull_policy: never
 
+  training-worker:
+    container_name: lv-training-test
+    restart: "no"
+    image: lv-vision-training-worker:latest
+    pull_policy: never
+
   system-service:
     container_name: lv-system-test
     restart: "no"
@@ -152,9 +158,11 @@ services:
                  "-f", "rtsp", "-rtsp_transport", "tcp", "rtsp://lv-rtsp-test:8554/seated"]
     volumes:
       - ./DetectionPoseService/tests/fixtures/seated-worker.png:/input.png:ro
-    restart: on-failure
+    restart: unless-stopped  # when memory runs out ffmpeg ends with exit code 0
     depends_on: [rtsp-test]
 
 networks:
   default:
     name: lv-vision-test
+  training:
+    name: lv-vision-training-test

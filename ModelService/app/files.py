@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
 
@@ -15,6 +16,9 @@ FOLDER = Path(os.getenv("MODEL_DIR", "/data/models"))
 MAX_MODEL_BYTES = 200 * 1024 ** 2
 KEEP_FREE_BYTES = 2 * 1024 ** 3
 PROBE_SECONDS = 60
+SECONDS_PER_PICTURE = 20
+NOTHING_SECRET = {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), "PATH": os.defpath, "LANG": "C.UTF-8"}
+BROKEN_MODEL = "Không mở được model. File bị hỏng, hoặc model quá lớn cho máy này."
 _one_at_a_time = threading.Lock()  # a large model takes a few cores and up to a gigabyte
 
 
@@ -34,22 +38,51 @@ def is_intact(sha256: str) -> bool:
         return False
 
 
-def probe(*arguments: str) -> dict:
-    """The file comes from outside: it is opened by a process without our passwords and with limits."""
-    root = Path(__file__).resolve().parents[1]
-    with _one_at_a_time, tempfile.TemporaryDirectory() as empty:
-        try:
-            done = subprocess.run([sys.executable, "-m", "app.probe", *arguments], cwd=empty, capture_output=True,
-                                  timeout=PROBE_SECONDS, env={"PYTHONPATH": str(root), "PATH": os.defpath, "LANG": "C.UTF-8"})
-        except subprocess.TimeoutExpired as exc:
-            raise Refused("Model chạy quá lâu nên đã bị dừng.") from exc
+def read_answer(line: bytes, broken: str) -> dict:
     try:
-        answer = json.loads(done.stdout)
+        answer = json.loads(line)
     except ValueError as exc:
-        raise Refused("Không mở được model. File bị hỏng, hoặc model quá lớn cho máy này.") from exc
+        raise Refused(broken) from exc
     if "refused" in answer:
         raise Refused(answer["refused"])
     return answer
+
+
+def output_apart(module: str, *arguments: str, seconds: int) -> bytes:
+    """The file comes from outside: it is opened by a process without our passwords and with limits."""
+    with tempfile.TemporaryDirectory() as empty:
+        try:
+            return subprocess.run([sys.executable, "-m", module, *arguments], cwd=empty, capture_output=True,
+                                  timeout=seconds, env=NOTHING_SECRET).stdout
+        except subprocess.TimeoutExpired as exc:
+            raise Refused("File xử lý quá lâu nên đã bị dừng.") from exc
+
+
+def run_apart(module: str, *arguments: str, seconds: int, broken: str) -> dict:
+    return read_answer(output_apart(module, *arguments, seconds=seconds), broken)
+
+
+def probe(*arguments: str) -> dict:
+    with _one_at_a_time:
+        return run_apart("app.probe", *arguments, seconds=PROBE_SECONDS, broken=BROKEN_MODEL)
+
+
+def look_through(sha256: str, confidence: float, pictures: list[Path]) -> Iterator[dict]:
+    """What the model finds in each picture, one after another. Closing the iterator ends the process."""
+    with _one_at_a_time, tempfile.TemporaryDirectory() as empty:
+        process = subprocess.Popen([sys.executable, "-m", "app.probe", "many", str(path_of(sha256)), str(confidence),
+                                    *map(str, pictures)], cwd=empty, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   env=NOTHING_SECRET)
+        limit = threading.Timer(PROBE_SECONDS + SECONDS_PER_PICTURE * len(pictures), process.kill)
+        limit.start()
+        try:
+            for _ in pictures:
+                yield read_answer(process.stdout.readline(), BROKEN_MODEL)
+        finally:
+            limit.cancel()
+            process.kill()
+            process.stdout.close()
+            process.wait()
 
 
 def keep(source: BinaryIO) -> tuple[str, int, dict]:

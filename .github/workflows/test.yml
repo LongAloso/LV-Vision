@@ -55,10 +55,16 @@ jobs:
                       AlertService/tests/test_created_event.py NotificationService/tests/test_delivery.py \
                       NotificationService/tests/test_pairing.py NotificationService/tests/test_camera_watch.py \
                       ReportService/tests/test_vietnam_days.py SystemService/tests/test_storage_status.py \
-                      SystemService/tests/test_outside.py ModelService/tests/test_probe.py ModelService/tests/test_models.py; do
+                      SystemService/tests/test_outside.py ModelService/tests/test_probe.py ModelService/tests/test_models.py \
+                      ModelService/tests/test_datasets.py ModelService/tests/test_trainings.py ModelService/tests/test_import.py; do
             "$RUNNER_TEMP/${test%%/*}/bin/python" "$test" 2>&1 | tee -a result.txt
           done
           ! grep -q "skipped=" result.txt
+      - name: Training computer (the training library and a graphics card are not needed)
+        run: |
+          python -m venv "$RUNNER_TEMP/worker"
+          "$RUNNER_TEMP/worker/bin/pip" install -q httpx==0.28.1
+          "$RUNNER_TEMP/worker/bin/python" TrainingWorker/tests/test_worker.py
 
   dotnet:
     runs-on: ubuntu-latest

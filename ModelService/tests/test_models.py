@@ -14,13 +14,14 @@ from unittest import mock
 TEST_DATABASE = os.getenv("LV_TEST_DATABASE_URL")
 os.environ["DATABASE_URL"] = TEST_DATABASE or "postgresql+psycopg://nobody@localhost/none"
 os.environ.setdefault("MODEL_DIR", tempfile.mkdtemp())
+os.environ.setdefault("DATASET_DIR", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app import files, main
+from app import files, forms, main
 from app.auth import bearer
 from app.store import engine, purpose_key
 from small_models import yolo
@@ -69,6 +70,7 @@ class ModelTests(unittest.TestCase):
 
     def clean(self):
         with engine.begin() as db:
+            db.execute(text("SET LOCAL lock_timeout = '15s'"))  # a connection somebody kept is an error, not an endless wait
             db.execute(text("DROP SCHEMA model CASCADE"))
 
     def add(self, content=None, name="best.onnx", **details):
@@ -176,7 +178,7 @@ class ModelTests(unittest.TestCase):
                     self.client.post(f"/api/models/{item['id']}/try", files={"file": b"x"}))])
 
     def test_a_file_that_is_too_large_or_of_unknown_size_is_not_received(self):
-        with mock.patch.object(files, "MAX_MODEL_BYTES", 10), mock.patch.object(main, "FORM_ROOM", 100), \
+        with mock.patch.object(files, "MAX_MODEL_BYTES", 10), mock.patch.object(forms, "FORM_ROOM", 100), \
                 mock.patch.object(main.Request, "form", side_effect=AssertionError("received")):
             self.assertEqual(413, self.add().status_code)
             self.assertEqual(411, self.client.post("/api/models", content=iter([b"x"])).status_code)

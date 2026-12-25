@@ -229,6 +229,32 @@ Camera mới không tự tạo scenario. Một camera có thể có nhiều scen
 | `POST /modelservice/models` | `multipart/form-data`: `file` (.onnx, tối đa 200 MB), `purpose`, `learnedFrom`, `license`, và nếu có `note`, `foundPercent`, `rightPercent` (0–100, do người nhập ghi). Trả 201 |
 | `POST /modelservice/models/{id}/use` | Chọn bản này; bản đang chọn chuyển thành bản cũ. Cũng dùng để quay lại bản cũ. File mất hoặc sai mã kiểm tra thì trả 409 và không đổi gì |
 | `POST /modelservice/models/{id}/try` | `file` (JPG, PNG, WebP, tối đa 15 MB) và `confidence` (0.01–1, mặc định 0.25). Trả `width`, `height`, `ms`, `boxes[]` gồm `name`, `confidence`, `box` `[x1, y1, x2, y2]` theo điểm ảnh gốc. Ảnh không được lưu |
-| `DELETE /modelservice/models/{id}` | 204. Bản đang chọn thì trả 409 |
+| `DELETE /modelservice/models/{id}` | 204. Bản đang chọn hoặc đang được AI dùng để khoanh, để chấm thì trả 409 |
 
-`state` là `WAITING` (chờ duyệt), `ACTIVE` (đang chọn, mỗi mục đích nhiều nhất một bản) hoặc `RETIRED` (bản cũ). Hai cách viết như "Điện thoại" và "điện thoại" là cùng một mục đích. Lỗi: 409 trùng file, 411 thiếu `Content-Length`, 413 quá lớn, 422 file hoặc thông tin chưa đúng, `message` nói rõ lý do.
+`state` là `WAITING` (chờ duyệt), `ACTIVE` (đang chọn, mỗi mục đích nhiều nhất một bản) hoặc `RETIRED` (bản cũ). `exam` là lần chấm gần nhất do hệ thống tự đo (`foundPercent`, `rightPercent`, `confidence`, `releaseId`, `release`, `dataset`), `null` khi chưa chấm; nó tách riêng với hai số do người nhập. Hai cách viết như "Điện thoại" và "điện thoại" là cùng một mục đích. Lỗi: 409 trùng file, 411 thiếu `Content-Length`, 413 quá lớn, 422 file hoặc thông tin chưa đúng, `message` nói rõ lý do.
+
+## API bộ ảnh huấn luyện
+
+Quyền như phần model: `Model.Read` để xem, `Model.Manage` cho việc khác. Khung là `{kind, box: [x1, y1, x2, y2], by: "AI" | "PERSON", confidence}`, `kind` là vị trí trong danh sách loại của bộ ảnh, tọa độ theo điểm ảnh.
+
+| Gọi | Kết quả |
+|---|---|
+| `GET /modelservice/datasets` | `items` (kèm `counts`), `usedBytes`, `maxBytes` |
+| `POST /modelservice/datasets` | `name`, `classes` (1–20), `origin`, `license`. Trả 201 |
+| `GET /modelservice/datasets/{id}` | Bộ ảnh, `sourceNames`, `releases` (các bản đã chốt), `labelling` (lần AI khoanh gần nhất), `exams` |
+| `POST /modelservice/datasets/{id}` | Sửa thông tin. Đổi tên và thêm loại được, bớt loại thì trả 409 |
+| `DELETE /modelservice/datasets/{id}` | 204, xóa cả file ảnh. AI đang làm việc với bộ này thì trả 409 |
+| `GET /modelservice/datasets/{id}/pictures` | `filter` (`all`, `new`, `doubt`, `unsure`, `approved`), `after` hoặc `before` là `position`, `limit` tới 200 |
+| `POST /modelservice/datasets/{id}/pictures` | Mỗi lần một ảnh: `file` (JPG, PNG, WebP, tối đa 15 MB) và `source`. Trả `duplicate` và `picture`. Ảnh được thu về cạnh dài 1920 điểm, bỏ vị trí chụp |
+| `GET /modelservice/pictures/{id}`, `/pictures/{id}/file?small=` | Nhãn của ảnh; file JPEG |
+| `POST /modelservice/pictures/{id}` | `revision`, `state` (`NEW`, `APPROVED`, `UNSURE`), `boxes`. `revision` cũ thì trả 409 và không ghi gì |
+| `DELETE /modelservice/pictures/{id}` | 204. Bản đã chốt có ảnh này vẫn giữ file |
+| `POST /modelservice/datasets/{id}/label` | AI khoanh sẵn: `modelId`, `mapping` (tên loại của model → `kind`), `confidence`. Trả 202 và việc vừa tạo. Chỉ đụng ảnh chưa ai xem |
+| `POST /modelservice/datasets/{id}/releases` | Chốt bản từ ảnh đã duyệt. Dưới 3 nguồn thì trả 409. `parts` gồm `LEARN`, `CHECK`, `EXAM` |
+| `POST /modelservice/releases/{id}/exams` | Chấm model trên phần `EXAM`, nội dung như `label`. Trả 202 |
+| `POST /modelservice/releases/{id}/download` | `path` để tải zip kiểu YOLO. Đường này dùng một lần, trong 60 giây, và không cần token |
+| `GET /modelservice/jobs/running`, `POST /modelservice/jobs/{id}/stop` | Việc AI đang làm; dừng việc. Cả hệ thống mỗi lúc một việc, đang bận thì trả 409 |
+| `POST /modelservice/datasets/{id}/import` | Nhiều ảnh có nhãn sẵn: `file` là một dòng JSON rồi tới các ảnh nối liền nhau. Mỗi phần tử có `size`, `source`, `part`, `sure`, `labels` (loại, tâm và cỡ theo tỉ lệ, hoặc `null` nếu chưa ai xem). Tối đa 50 ảnh, 60 MB. Trả `added`, `same`, `unsure`, `otherPart`, `refused` |
+| `GET /modelservice/trainings` | `items` (50 lần gần nhất, kèm `rounds`, `secondsLeft`, `exam`, `before`), `worker` (`on`, `card`), `speeds` |
+| `POST /modelservice/trainings` | `releaseId`, `purpose`, `size` (416 hoặc 640), `rounds` (1–300). Trả 201; đang có lần khác chưa xong thì trả 409 |
+| `POST /modelservice/trainings/{id}/pause`, `/resume`, `/stop` | Tạm dừng khi hết vòng đang học; học tiếp; dừng hẳn. Trạng thái không hợp thì trả 409 |

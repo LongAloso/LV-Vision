@@ -19,6 +19,8 @@ export const navGroups: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'Huấn luyện AI', items: [
     { label: 'Model AI', to: '/models', icon: 'pi-microchip-ai', permission: 'Model.Read' },
+    { label: 'Bộ ảnh huấn luyện', to: '/datasets', icon: 'pi-images', permission: 'Model.Read' },
+    { label: 'Huấn luyện model', to: '/trainings', icon: 'pi-graduation-cap', permission: 'Model.Read' },
   ] },
   { title: 'Quản trị', items: [
     { label: 'Người dùng', to: '/users', icon: 'pi-users', permission: 'Users.Manage' },
@@ -32,7 +34,7 @@ export const navGroups: { title: string; items: NavItem[] }[] = [
 /** In the roadmap, with no service behind them yet. */
 export const plannedItems = [
   'Giám sát quy trình', 'Thiết kế quy trình', 'Lịch sử FaceID', 'Nhận dạng nhân viên', 'Kết quả Pattern',
-  'Mẫu Pattern', 'Bộ ảnh và huấn luyện model', 'Thiết bị PLC', 'Nhật ký thao tác',
+  'Mẫu Pattern', 'Thiết bị PLC', 'Nhật ký thao tác',
 ];
 export const tabPaths = ['/cameras', '/alerts', '/remediations'];
 

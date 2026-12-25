@@ -8,7 +8,7 @@ import StateBlock from '../../../ui/StateBlock.vue';
 import StatusPill from '../../../ui/StatusPill.vue';
 import ModelForm from '../components/ModelForm.vue';
 import ModelTrial from '../components/ModelTrial.vue';
-import { byPurpose, choosing, classesText, percent, stateOf, type ModelList, type ModelVersion } from '../domain/models';
+import { byPurpose, choosing, classesText, percent, scoreOf, scoreSource, stateOf, type ModelList, type ModelVersion } from '../domain/models';
 
 const url = '/modelservice/models';
 const data = ref<ModelList | null>(null); const error = ref(''); const busy = ref('');
@@ -46,13 +46,14 @@ onMounted(load);
     <section v-for="group in groups" :key="group.purpose" class="card">
       <div class="card-head"><h2>{{ group.name }}</h2></div>
       <div class="table-scroll"><table class="table stack">
-        <thead><tr><th>Bản</th><th>Trạng thái</th><th>Nhận ra</th><th class="numeric">Tìm ra</th><th class="numeric">Báo đúng</th><th>Học từ</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
+        <thead><tr><th>Bản</th><th>Trạng thái</th><th>Nhận ra</th><th class="numeric">Tìm ra</th><th class="numeric">Báo đúng</th><th>Điểm từ đâu</th><th>Học từ</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
         <tbody><tr v-for="item in group.versions" :key="item.id">
           <td data-label="Bản"><span><strong>Bản {{ item.version }}</strong><br /><span class="muted small">{{ formatDateTime(item.createdAt) }}, {{ item.createdBy }}</span></span></td>
           <td data-label="Trạng thái"><StatusPill v-bind="stateOf(item)" /></td>
           <td data-label="Nhận ra">{{ classesText(item.classes) }}</td>
-          <td class="numeric" data-label="Tìm ra">{{ percent(item.foundPercent) }}</td>
-          <td class="numeric" data-label="Báo đúng">{{ percent(item.rightPercent) }}</td>
+          <td class="numeric" data-label="Tìm ra">{{ percent(scoreOf(item).foundPercent) }}</td>
+          <td class="numeric" data-label="Báo đúng">{{ percent(scoreOf(item).rightPercent) }}</td>
+          <td data-label="Điểm từ đâu"><span class="wrap">{{ scoreSource(item) }}</span></td>
           <td data-label="Học từ"><span class="wrap">{{ item.learnedFrom }}<br /><span class="muted small">{{ item.license }}, {{ formatBytes(item.sizeBytes) }}, ảnh {{ item.width }} × {{ item.height }}<template v-if="item.note">. {{ item.note }}</template></span></span></td>
           <td><div v-if="can('Model.Manage')" class="row-actions">
             <button v-if="!item.fileMissing" type="button" class="btn small" @click="trying = item">Thử trên ảnh</button>

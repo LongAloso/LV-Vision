@@ -31,6 +31,20 @@ const sections: Section[] = [
     'Bấm Thử trên ảnh để xem model khoanh đúng đồ vật không. Ảnh thử không được lưu lại.',
     'Bấm Chọn bản này khi đã hài lòng. Bản trước vẫn được giữ, bấm Quay lại bản này để dùng lại.',
   ], note: 'Hiện camera chưa dùng model ở trang này: các hành vi đang có chạy bằng model đi kèm phần mềm.' },
+  { id: 'bo-anh', title: 'Bộ ảnh huấn luyện', to: '/datasets', open: 'Mở trang Bộ ảnh huấn luyện', permission: 'Model.Read', steps: [
+    'Bấm Tạo bộ ảnh, ghi các loại cần khoanh. Sau đó bấm Thêm ảnh hoặc Thêm từ video, và ghi ảnh chụp ở đâu, ngày nào. Đã có sẵn bộ ảnh kèm nhãn thì bấm Nhập file zip.',
+    'Nếu đã có model nhận ra loại đó, bấm AI khoanh sẵn. AI hay vẽ thiếu và vẽ thừa, nên mọi khung đều cần bạn xem lại.',
+    'Bấm Xem và sửa nhãn. Kéo chuột để vẽ khung, rồi bấm Duyệt, Không có gì hoặc Không chắc. Mục Phím tắt và cách vẽ có các phím làm nhanh.',
+    'Khi đã duyệt ảnh từ ít nhất 3 nơi hoặc 3 ngày khác nhau, bấm Chốt bản mới. Sau đó có thể bấm Chấm model để biết model tìm ra bao nhiêu và báo đúng bao nhiêu.',
+    'Bấm Tải về để giữ một bản ảnh. Sao lưu của hệ thống chỉ giữ nhãn, không giữ ảnh. Khi cần, dùng Nhập file zip để lấy lại từ file đó.',
+  ], note: 'Chỉ dùng ảnh bạn được phép dùng, và người trong ảnh đồng ý. Hệ thống không tự lấy hình từ camera vào đây.' },
+  { id: 'huan-luyen', title: 'Huấn luyện model', to: '/trainings', open: 'Mở trang Huấn luyện model', permission: 'Model.Read', steps: [
+    'Bật máy huấn luyện trên máy có card đồ họa NVIDIA và còn trống ít nhất 6 GB bộ nhớ. Trang này ghi rõ máy đang bật hay tắt và lệnh để bật.',
+    'Bấm Huấn luyện mới, chọn bộ ảnh và bản đã chốt. Lần đầu nên chọn Nhanh và 30 vòng. Trang cho biết mất khoảng bao lâu.',
+    'Muốn tắt máy thì bấm Tạm dừng và đợi hết vòng đang học. Bật lại rồi bấm Học tiếp.',
+    'Học xong, model tự thi trên những ảnh nó chưa từng thấy và được so với bản đang chọn. Xem kỹ điểm của từng nơi chụp, nhất là chỗ của bạn.',
+    'Hài lòng thì sang trang Model AI, bấm Thử trên ảnh rồi Chọn bản này.',
+  ], note: 'Bản mới không bao giờ tự thay bản đang chọn. Dừng hẳn thì những gì đã học bị bỏ.' },
   { id: 'dien-thoai', title: 'Nhận tin trên điện thoại', to: '/phones', open: 'Mở trang Nhận tin trên điện thoại', permission: 'Alert.Manage', steps: [
     'Bấm Thêm người nhận, điền tên, chọn nhận cảnh báo nào và có kèm ảnh hay không, rồi bấm Tạo mã ghép.',
     'Trên điện thoại của người đó, mở Zalo, tìm đúng tên bot đang hiện và nhắn 6 số cho bot. Mã dùng một lần, trong 5 phút.',

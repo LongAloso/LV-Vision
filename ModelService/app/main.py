@@ -1,22 +1,24 @@
-"""Which AI models there are, how good they are, and which one is in use for each purpose."""
+"""Which AI models there are, how good they are, and which one is in use for each purpose.
+
+The pictures to teach and examine them with are in datasets.py, jobs.py and releases.py."""
 
 from contextlib import asynccontextmanager
-from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import func, select, text
+from pydantic import ValidationError
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app import files
+from app import datasets, files, jobs, pictures, releases, trainings
 from app.auth import manager, reader
-from app.store import ACTIVE, RETIRED, ModelVersion, engine, initialize, lock_purpose, now_utc, purpose_key
+from app.forms import name_of, read_form
+from app.store import ACTIVE, DONE, RETIRED, RUNNING, Dataset, Job, ModelVersion, Release, engine, initialize, lock_purpose, now_utc
+from app.versions import NewModel, add, as_json, forget
 
 MAX_IMAGE_BYTES = 15 * 1024 ** 2
-FORM_ROOM = 1024 ** 2  # for the texts sent along with a file
 # These lie inside the detector's own image and change only with a new version of the software.
 BUILT_IN = [{"name": "Người và khung xương", "model": "YOLO11s-pose", "license": "AGPL-3.0",
              "usedFor": "Ngồi, vào vùng cấm, bị ngã, nằm bất động"}]
@@ -25,11 +27,18 @@ BUILT_IN = [{"name": "Người và khung xương", "model": "YOLO11s-pose", "lic
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     initialize()
+    pictures.start_clean()
+    jobs.worker.when_idle = trainings.next_exam
+    jobs.worker.start()
     yield
+    jobs.worker.stop()
     engine.dispose()
 
 
-app = FastAPI(title="LV-Vision Model Service", lifespan=lifespan)
+app = FastAPI(title="LV Vision Model Service", lifespan=lifespan)
+for part in (datasets, jobs, releases, trainings):
+    app.include_router(part.router)
+app.include_router(trainings.inside)  # for the training computer; the gateway only passes on what is below /api
 
 
 @app.exception_handler(HTTPException)
@@ -45,31 +54,17 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
                                                  "message": f"Dữ liệu không hợp lệ: {exc.errors()[0]['msg']}"})
 
 
-class NewModel(BaseModel):
-    purpose: str = Field(min_length=2, max_length=80)
-    learnedFrom: str = Field(min_length=2, max_length=500)
-    license: str = Field(min_length=2, max_length=120)
-    note: str = Field(default="", max_length=1000)
-    foundPercent: float | None = Field(default=None, ge=0, le=100)
-    rightPercent: float | None = Field(default=None, ge=0, le=100)
-
-
 FIELD_NAMES = {"purpose": "Dùng để nhận ra", "learnedFrom": "Học từ dữ liệu nào", "license": "Giấy phép", "note": "Ghi chú",
                "foundPercent": "Tìm ra", "rightPercent": "Báo đúng"}
 
 
-def as_json(row: ModelVersion) -> dict:
-    return {"id": row.id, "purpose": row.purpose, "purposeName": row.purpose_name, "version": row.version,
-            "state": row.state, "classes": row.classes, "width": row.width, "height": row.height,
-            "sha256": row.sha256, "sizeBytes": row.size_bytes, "learnedFrom": row.learned_from,
-            "license": row.license, "note": row.note, "foundPercent": row.found_percent,
-            "rightPercent": row.right_percent, "createdBy": row.created_by, "createdAt": row.created_at.isoformat(),
-            "usedBy": row.used_by, "usedSince": row.used_since.isoformat() if row.used_since else None,
-            "fileMissing": not files.path_of(row.sha256).is_file()}
-
-
-def name_of(user: dict) -> str:
-    return str(user.get("fullName") or user.get("userName") or user["userId"])[:160]
+def last_exams(db: Session) -> dict[str, dict]:
+    """What this system itself measured, unlike the percentages somebody typed in."""
+    rows = db.execute(select(Job, Release.number, Dataset.name).join(Release, Release.id == Job.release_id).join(
+        Dataset, Dataset.id == Job.dataset_id).where(Job.kind == "EXAM", Job.state == DONE).order_by(Job.finished_at))
+    return {job.model_id: {"foundPercent": job.result["foundPercent"], "rightPercent": job.result["rightPercent"],
+                           "confidence": job.confidence, "releaseId": job.release_id, "release": number, "dataset": name}
+            for job, number, name in rows}
 
 
 def found(db: Session, model_id: str) -> ModelVersion:
@@ -77,21 +72,6 @@ def found(db: Session, model_id: str) -> ModelVersion:
     if row is None:
         raise HTTPException(404, "Không tìm thấy model này. Có thể nó đã bị xóa.")
     return row
-
-
-async def read_form(request: Request, limit: int, too_large: str):
-    """Called after the permission check: a declared file parameter would be received before it."""
-    length = request.headers.get("content-length", "")
-    if not length.isdigit():
-        raise HTTPException(411, "Yêu cầu không cho biết dung lượng.")
-    if int(length) > limit + FORM_ROOM:
-        raise HTTPException(413, too_large)
-    form = await request.form(max_files=1, max_fields=10)
-    file = form.get("file")
-    if file is None or isinstance(file, str):
-        await form.close()
-        raise HTTPException(422, "Chưa chọn file.")
-    return form, file
 
 
 @app.get("/health")
@@ -105,34 +85,9 @@ def health() -> dict:
 def list_models(_: dict = Depends(reader)) -> dict:
     with Session(engine) as db:
         rows = db.scalars(select(ModelVersion).order_by(ModelVersion.purpose, ModelVersion.version.desc()))
-        return {"items": [as_json(row) for row in rows], "builtIn": BUILT_IN,
+        exams = last_exams(db)
+        return {"items": [as_json(row, exams.get(row.id)) for row in rows], "builtIn": BUILT_IN,
                 "maxBytes": files.MAX_MODEL_BYTES}
-
-
-def add(details: NewModel, source, user: dict) -> dict:
-    purpose = purpose_key(details.purpose)
-    if not purpose:
-        raise HTTPException(422, "Dùng để nhận ra: hãy ghi bằng chữ hoặc số.")
-    try:
-        sha256, size, facts = files.keep(source)
-    except files.Refused as exc:
-        raise HTTPException(422, str(exc)) from exc
-    with Session(engine) as db:
-        lock_purpose(db, purpose)
-        same = db.scalar(select(ModelVersion).where(ModelVersion.purpose == purpose, ModelVersion.sha256 == sha256))
-        if same:
-            raise HTTPException(409, f"File này đã có sẵn: {same.purpose_name}, bản {same.version}.")
-        first = db.scalar(select(ModelVersion).where(ModelVersion.purpose == purpose).limit(1))
-        last = db.scalar(select(func.max(ModelVersion.version)).where(ModelVersion.purpose == purpose)) or 0
-        row = ModelVersion(
-            id=f"model-{uuid4().hex[:12]}", purpose=purpose, version=last + 1,
-            purpose_name=first.purpose_name if first else " ".join(details.purpose.split()),
-            classes=facts["classes"], width=facts["width"], height=facts["height"], sha256=sha256, size_bytes=size,
-            learned_from=details.learnedFrom.strip(), license=details.license.strip(), note=details.note.strip(),
-            found_percent=details.foundPercent, right_percent=details.rightPercent, created_by=name_of(user))
-        db.add(row)
-        db.commit()
-        return as_json(row)
 
 
 @app.post("/api/models", status_code=201)
@@ -206,8 +161,9 @@ def delete_model(model_id: str, _: dict = Depends(manager)) -> None:
         row = found(db, model_id)
         if row.state == ACTIVE:
             raise HTTPException(409, "Bản này đang được dùng. Hãy chuyển sang bản khác trước khi xóa.")
+        if db.scalar(select(Job.id).where(Job.model_id == model_id, Job.state == RUNNING)):
+            raise HTTPException(409, "AI đang làm việc bằng bản này. Hãy chờ xong hoặc dừng việc đó trước khi xóa.")
         sha256 = row.sha256
         db.delete(row)
         db.commit()
-        if not db.scalar(select(ModelVersion.id).where(ModelVersion.sha256 == sha256).limit(1)):
-            files.path_of(sha256).unlink(missing_ok=True)
+    forget(sha256)

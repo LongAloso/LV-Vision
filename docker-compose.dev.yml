@@ -283,16 +283,42 @@ services:
     container_name: lv-model-dev
     restart: unless-stopped
     environment:
-      <<: [*postgres-url, *python-auth]
+      <<: [*postgres-url, *python-auth, *internal-key]
       MODEL_DIR: /data/models
+      DATASET_DIR: /data/datasets
     expose:
       - "5109"
     volumes:
       - lv_models_dev:/data/models
+      - lv_datasets_dev:/data/datasets
+    networks: [default, training]
     depends_on:
       postgres:
         condition: service_healthy
       identityservice:
+        condition: service_healthy
+
+  # ---------- 11c. Máy huấn luyện (tùy chọn): chỉ chạy với --profile train, cần card đồ họa NVIDIA ----------
+  # Chỉ hỏi việc ModelService qua HTTP: không thấy cơ sở dữ liệu, Redis, hay ảnh ngoài lần huấn luyện đang chạy.
+  training-worker:
+    build:
+      context: ./TrainingWorker
+    container_name: lv-training-dev
+    profiles: ["train"]
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *internal-key
+      MODEL_SERVICE_URL: http://model-service:5109
+    volumes:
+      - lv_training_dev:/data/training
+    gpus: all
+    networks: [training]
+    shm_size: 1g      # nơi các tiến trình chuẩn bị ảnh đưa ảnh cho nhau
+    mem_limit: 4g
+    cpu_shares: 128   # các service khác có 1024: khi máy bận, camera được trước
+    depends_on:
+      model-service:
         condition: service_healthy
 
   # ---------- 12. Chuông và thông báo live (Python, Phase 2D) ----------
@@ -365,7 +391,12 @@ volumes:
   lv_gateway_config_dev:
   lv_evidence_dev:
   lv_models_dev:
+  lv_datasets_dev:
+  lv_training_dev:
 
 networks:
   default:
     name: lv-vision-dev
+  training: # chỉ có ModelService và máy huấn luyện, không có đường ra internet
+    name: lv-vision-training-dev
+    internal: true

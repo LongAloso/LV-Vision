@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { navGroups } from '../src/layout/navigation.ts';
-import { byPurpose, choosing, classesText, percent, stateOf, type ModelVersion } from '../src/modules/models/domain/models.ts';
+import { byPurpose, choosing, classesText, percent, scoreOf, scoreSource, stateOf, type ModelVersion } from '../src/modules/models/domain/models.ts';
 
 const version = (changes: Partial<ModelVersion>): ModelVersion => ({ id: 'm', purpose: 'dien-thoai', purposeName: 'Điện thoại', version: 1,
   state: 'WAITING', classes: ['phone'], width: 416, height: 416, sha256: '', sizeBytes: 1, learnedFrom: '', license: '', note: '',
-  foundPercent: 80, rightPercent: 90, createdBy: '', createdAt: '', usedBy: null, usedSince: null, fileMissing: false, ...changes });
+  foundPercent: 80, rightPercent: 90, createdBy: '', createdAt: '', usedBy: null, usedSince: null, fileMissing: false, exam: null, ...changes });
 
 test('choosing an unexamined or a worse version is never silent', () => {
   const current = version({ state: 'ACTIVE' });
@@ -16,6 +16,17 @@ test('choosing an unexamined or a worse version is never silent', () => {
   assert.equal(choosing(version({ foundPercent: 80, rightPercent: 91 }), current), '');
   assert.equal(choosing(version({})), '');
   assert.equal(choosing(version({}), version({ foundPercent: null })), '');
+});
+
+test('a measured score goes before a typed one, and unlike exams are not compared as if alike', () => {
+  const exam = (foundPercent: number, releaseId = 'r1', confidence = .5) => ({ foundPercent, rightPercent: 90, confidence, releaseId, release: 2, dataset: 'Nhà' });
+  const measured = version({ foundPercent: 99, exam: exam(60) });
+  assert.equal(scoreOf(measured).foundPercent, 60);
+  assert.deepEqual([scoreSource(measured), scoreSource(version({})), scoreSource(version({ foundPercent: null, rightPercent: null }))], ['Đo trên Nhà, bản 2', 'Tự nhập', '']);
+  assert.equal(choosing(measured, version({ exam: exam(70) })), 'Bản này kém hơn bản đang chọn: tìm ra 60%, bản đang chọn 70%.');
+  // Each model counts its boxes from the confidence that suits it, so another confidence is no reason.
+  assert.doesNotMatch(choosing(measured, version({ exam: exam(70, 'r1', .3) })), /tham khảo/);
+  for (const other of [version({}), version({ exam: exam(70, 'r2') })]) assert.match(choosing(measured, other), /không được chấm trên cùng phần thi/);
 });
 
 test('a lost file is shown before anything else, and no score is not a zero', () => {

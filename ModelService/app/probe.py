@@ -2,10 +2,12 @@
 
     python -m app.probe inspect MODEL
     python -m app.probe detect MODEL IMAGE CONFIDENCE
+    python -m app.probe many MODEL CONFIDENCE IMAGE...     (one line of answer per picture)
 """
 
 import ast
 import json
+import os
 import sys
 import time
 
@@ -81,7 +83,7 @@ def separate(boxes: np.ndarray, scores: np.ndarray, kinds: np.ndarray) -> list[i
     return kept
 
 
-def detect(path: str, image_path: str, confidence: float) -> dict:
+def detect(model: Model, image_path: str, confidence: float) -> dict:
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         with Image.open(image_path, formats=("JPEG", "PNG", "WEBP")) as opened:
@@ -93,7 +95,6 @@ def detect(path: str, image_path: str, confidence: float) -> dict:
         raise
     except Exception as exc:
         raise Refused("Không đọc được ảnh. Hãy dùng ảnh JPG, PNG hoặc WebP.") from exc
-    model = Model(path)
     scale = min(model.width / image.width, model.height / image.height)
     inner = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
     left, top = (model.width - inner[0]) // 2, (model.height - inner[1]) // 2
@@ -123,7 +124,15 @@ def main(arguments: list[str]) -> dict:
             case ["inspect", path]:
                 return inspect(path)
             case ["detect", path, image, confidence]:
-                return detect(path, image, float(confidence))
+                return detect(Model(path), image, float(confidence))
+            case ["many", path, confidence, *images]:
+                model = Model(path)
+                for image in images:
+                    started = time.monotonic()
+                    print(json.dumps(detect(model, image, float(confidence))), flush=True)
+                    # Rest as long as it worked: at full speed the cameras on the same machine lose pictures.
+                    time.sleep(time.monotonic() - started)
+                return {}
     except Refused as exc:
         return {"refused": str(exc)}
     raise SystemExit(__doc__)
@@ -133,5 +142,8 @@ if __name__ == "__main__":
     if sys.platform == "linux":
         import resource
         resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
-        resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
+        many = len(sys.argv) - 4 if sys.argv[1:2] == ["many"] else 0
+        resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS * (1 + many),) * 2)
+        if many:
+            os.nice(19)  # the cameras come first
     print(json.dumps(main(sys.argv[1:])))

@@ -4,6 +4,7 @@
     python scripts/test_stack.py up --gateway  # như trên, nhưng video đi qua cổng video
     python scripts/test_stack.py verify        # chạy mọi bài kiểm tra trọn luồng verify_*.py
     python scripts/test_stack.py verify rtsp   # chỉ những bài có chữ này trong tên
+    python scripts/test_stack.py verify training   # huấn luyện thật vài phút; chỉ chạy khi gọi tên, cần card NVIDIA và máy khỏe
     python scripts/test_stack.py down          # tắt và xóa toàn bộ dữ liệu của bộ thử
 
 Web của bộ thử: http://localhost:23000, tài khoản mẫu admin và mod (mật khẩu trong IdentityService/README.md).
@@ -26,8 +27,11 @@ CHECKS = ["CameraService/tests/verify_phase2a.py", "DetectionPoseService/tests/v
           "AlertService/tests/verify_phase2c.py",
           "NotificationService/tests/verify_phase2d.py", "NotificationService/tests/verify_phone.py",
           "ReportService/tests/verify_phase3_reports.py", "SystemService/tests/verify_outside.py",
-          "ModelService/tests/verify_models.py",
+          "ModelService/tests/verify_models.py", "ModelService/tests/verify_datasets.py",
           "IdentityService/tests/verify_accounts.py"]
+
+# Only when asked for by name: it really trains, which takes minutes of an NVIDIA card and 4 GB more memory.
+ON_REQUEST = ["ModelService/tests/verify_training.py"]
 
 
 def compose(*arguments: str, **extra: str) -> int:
@@ -57,14 +61,18 @@ def verify(only: str = "") -> int:
     """One after another, so that each check has the computer to itself."""
     # The project name decides which containers the checks touch, so it is always set here.
     environment = {**os.environ, "COMPOSE_PROJECT_NAME": PROJECT, "COMPOSE_ENV_FILES": "docker-compose.test.env",
-                   "LV_GATEWAY_URL": "http://localhost:28888", "LV_WEB_URL": "http://localhost:23000",
+                   "LV_GATEWAY_URL": "http://127.0.0.1:28888", "LV_WEB_URL": "http://127.0.0.1:23000",  # "localhost" costs 2 seconds a request on Windows
                    "LV_TEST_MIN_FPS": "2",  # shares the machine with the detector in use
                    "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"}
     failures = 0
-    for check in (check for check in CHECKS if only in check):
+    for check in [check for check in CHECKS if only in check] + [check for check in ON_REQUEST if only and only in check]:
         started = time.monotonic()
-        done = subprocess.run([sys.executable, check], cwd=ROOT, env=environment, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace")
+        run = lambda: subprocess.run([sys.executable, check], cwd=ROOT, env=environment, capture_output=True,
+                                     text=True, encoding="utf-8", errors="replace")
+        done = run()
+        if done.returncode and "rate_limited" in done.stdout + done.stderr:
+            time.sleep(61)  # five sign-ins a minute are allowed, and the checks before this one used them up
+            done = run()
         failures += done.returncode != 0
         print(f"{'ĐẠT ' if done.returncode == 0 else 'HỎNG'} {check} ({time.monotonic() - started:.0f} giây)")
         lines = (done.stdout + done.stderr).strip().splitlines()
@@ -80,7 +88,7 @@ def main(arguments: list[str]) -> int:
         case ["verify", *only] if len(only) < 2:
             return verify(*only)
         case ["down"]:
-            return compose("--profile", "gateway", "down", "-v", "--remove-orphans")
+            return compose("--profile", "gateway", "--profile", "train", "down", "-v", "--remove-orphans")
     print(__doc__)
     return 2
 

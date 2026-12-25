@@ -6,7 +6,10 @@ export interface ModelVersion {
   classes: string[]; width: number; height: number; sha256: string; sizeBytes: number;
   learnedFrom: string; license: string; note: string; foundPercent: number | null; rightPercent: number | null;
   createdBy: string; createdAt: string; usedBy: string | null; usedSince: string | null; fileMissing: boolean;
+  exam: Exam | null;
 }
+/** Measured by this system on the exam part of a dataset, unlike the percentages somebody typed in. */
+export interface Exam { foundPercent: number | null; rightPercent: number | null; confidence: number; releaseId: string; release: number; dataset: string }
 export interface BuiltIn { name: string; model: string; license: string; usedFor: string }
 export interface ModelList { items: ModelVersion[]; builtIn: BuiltIn[]; maxBytes: number }
 export interface Found { name: string; confidence: number; box: [number, number, number, number] }
@@ -31,12 +34,20 @@ export function classesText(classes: string[], most = 4): string {
   return classes.slice(0, most).join(', ') + (rest > 0 ? ` và ${rest} loại khác` : '');
 }
 
+export const scoreOf = (item: ModelVersion): { foundPercent: number | null; rightPercent: number | null } => item.exam ?? item;
+/** Where the score comes from, for below the numbers. */
+export const scoreSource = (item: ModelVersion) => item.exam ? `Đo trên ${item.exam.dataset}, bản ${item.exam.release}`
+  : item.foundPercent === null && item.rightPercent === null ? '' : 'Tự nhập';
+const sameExam = (one: ModelVersion, other: ModelVersion) => one.exam?.releaseId === other.exam?.releaseId;
+
 /** What somebody should know before choosing `next` instead of `current`. */
 export function choosing(next: ModelVersion, current?: ModelVersion): string {
+  const mine = scoreOf(next); const theirs = current && scoreOf(current);
   const worse = (['foundPercent', 'rightPercent'] as const).filter(key =>
-    next[key] !== null && current && current[key] !== null && next[key]! < current[key]!);
+    mine[key] !== null && theirs && theirs[key] !== null && mine[key]! < theirs[key]!);
   const words = { foundPercent: 'tìm ra', rightPercent: 'báo đúng' };
-  if (next.foundPercent === null || next.rightPercent === null) return 'Bản này chưa đủ điểm thi, nên chưa biết nó nhận đúng tới đâu.';
+  if (mine.foundPercent === null || mine.rightPercent === null) return 'Bản này chưa đủ điểm thi, nên chưa biết nó nhận đúng tới đâu.';
   return worse.length ? `Bản này kém hơn bản đang chọn: ${worse.map(key =>
-    `${words[key]} ${percent(next[key])}, bản đang chọn ${percent(current![key])}`).join('; ')}.` : '';
+    `${words[key]} ${percent(mine[key])}, bản đang chọn ${percent(theirs![key])}`).join('; ')}.${
+    sameExam(next, current!) ? '' : ' Hai bản không được chấm trên cùng phần thi, nên con số chỉ để tham khảo.'}` : '';
 }

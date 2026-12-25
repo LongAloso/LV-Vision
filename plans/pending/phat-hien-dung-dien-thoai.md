@@ -177,7 +177,7 @@ Chấm trên một nửa phần kiểm tra (865 ảnh, 388 điện thoại từ 
 | Bước | Trạng thái |
 |---|---|
 | T1 | Xong ngày 2026-12-24. Gọi điện: **không đạt**, 0 trên 4 đoạn. Cầm máy nhìn màn hình: khả quan trên một ảnh, cần T2 |
-| T2 | Đã tải ảnh, đã chấm AI có sẵn: chưa đạt. Đang huấn luyện: xong 2 trên 18 vòng, tạm dừng ngày 2026-12-24 vì phải gập máy. Học tiếp: `DetectionPoseService/eval-data/fpidet/work/resume.sh` |
+| T2 | Đã tải ảnh, đã chấm AI có sẵn: chưa đạt. Đang huấn luyện: xong 2 trên 18 vòng, tạm dừng ngày 2026-12-24 vì phải gập máy. **Đừng học tiếp bằng `resume.sh`:** ngày 2026-12-25 phát hiện file lưu của Ultralytics 8.3.253 làm hỏng model khi học tiếp. Phải học lại từ đầu, xem [đợt 3](quan-ly-model-va-huan-luyen.md) |
 | T3–T6 | Chưa làm, chờ T2 đạt |
 | Gọi điện áp tai | Để sau |
 | T7 | Không làm cho tới khi được yêu cầu |

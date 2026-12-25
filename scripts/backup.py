@@ -4,7 +4,8 @@
     python scripts/backup.py check <thư mục>    # chỉ thử khôi phục vào cơ sở dữ liệu tạm
     python scripts/backup.py restore <thư mục>  # GHI ĐÈ dữ liệu đang dùng, có hỏi lại
 
-Bản sao KHÔNG có: ảnh và clip minh chứng, file model AI (.onnx), file .env. Phải tự cất CAMERA_RTSP_KEY trong .env ở nơi khác:
+Bản sao KHÔNG có: ảnh và clip minh chứng, file model AI (.onnx), ảnh của bộ ảnh huấn luyện (chỉ có nhãn;
+muốn giữ ảnh thì bấm Tải về trên trang bộ ảnh), file .env. Phải tự cất CAMERA_RTSP_KEY trong .env ở nơi khác:
 mất khóa này thì địa chỉ camera trong bản sao không đọc lại được.
 Mật khẩu cơ sở dữ liệu được đọc bên trong container, không đi qua lệnh này.
 """

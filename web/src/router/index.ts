@@ -22,6 +22,10 @@ const router = createRouter({
       { path: 'safety-overview', component: () => import('../modules/reports/pages/SafetyOverview.vue'), meta: { title: 'Tổng quan an toàn', permission: 'Alert.Read' } },
       { path: 'statistics', component: () => import('../modules/reports/pages/StatisticsReport.vue'), meta: { title: 'Báo cáo thống kê', permission: 'Alert.Read' } },
       { path: 'models', component: () => import('../modules/models/pages/ModelManager.vue'), meta: { title: 'Model AI', permission: 'Model.Read' } },
+      { path: 'datasets', component: () => import('../modules/datasets/pages/DatasetList.vue'), meta: { title: 'Bộ ảnh huấn luyện', permission: 'Model.Read' } },
+      { path: 'datasets/:id', component: () => import('../modules/datasets/pages/DatasetPage.vue'), meta: { title: 'Bộ ảnh huấn luyện', permission: 'Model.Read' } },
+      { path: 'datasets/:id/label', component: () => import('../modules/datasets/pages/LabelPictures.vue'), meta: { title: 'Sửa nhãn', permission: 'Model.Read' } },
+      { path: 'trainings', component: () => import('../modules/training/pages/TrainingPage.vue'), meta: { title: 'Huấn luyện model', permission: 'Model.Read' } },
       { path: 'phones', component: () => import('../modules/phones/pages/PhoneManager.vue'), meta: { title: 'Nhận tin trên điện thoại', permission: 'Alert.Manage' } },
       { path: 'users', component: () => import('../modules/accounts/pages/UserManager.vue'), meta: { title: 'Người dùng', permission: 'Users.Manage' } },
       { path: 'roles', component: () => import('../modules/accounts/pages/RoleManager.vue'), meta: { title: 'Vai trò và quyền', permission: 'Roles.Manage' } },
@@ -39,7 +43,7 @@ router.beforeEach(async to => {
   if (!session.token) return signIn;
   if (!session.user && !await loadUser()) return signIn;
   if (canOpen(to.meta.permission)) return true;
-  const allowed = router.getRoutes().find(item => item.meta.permission && canOpen(item.meta.permission));
+  const allowed = router.getRoutes().find(item => item.meta.permission && !item.path.includes(':') && canOpen(item.meta.permission));
   return allowed?.path || '/no-access';
 });
 router.afterEach(to => { document.title = `${to.meta.title} · LV Vision`; });
