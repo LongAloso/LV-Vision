@@ -36,6 +36,8 @@ public class User
     // Names (backward compatible with existing API/UI)
     public List<string> Roles { get; set; } = new();
     public List<string> Departments { get; set; } = new();
+    /// <summary>Permissions given to this person alone, on top of those of the roles.</summary>
+    public List<string> DirectPermissions { get; set; } = new();
     // IDs (for JWT claims + integrations)
     public List<string> RoleIds { get; set; } = new();
     public long AuthzVersion { get; set; } = 1;

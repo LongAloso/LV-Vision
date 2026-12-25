@@ -18,6 +18,8 @@ public class IdentityDbContext : DbContext
     public DbSet<PermissionEntity> Permissions => Set<PermissionEntity>();
     public DbSet<UserRoleEntity> UserRoles => Set<UserRoleEntity>();
     public DbSet<RolePermissionEntity> RolePermissions => Set<RolePermissionEntity>();
+    public DbSet<UserPermissionEntity> UserPermissions => Set<UserPermissionEntity>();
+    public DbSet<AccountChangeEntity> AccountChanges => Set<AccountChangeEntity>();
     public DbSet<RefreshTokenEntity> RefreshTokens => Set<RefreshTokenEntity>();
     public DbSet<DepartmentEntity> Departments => Set<DepartmentEntity>();
     public DbSet<UserDepartmentEntity> UserDepartments => Set<UserDepartmentEntity>();
@@ -82,6 +84,25 @@ public class IdentityDbContext : DbContext
                 .HasForeignKey(x => x.PermissionId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        // UserPermission
+        modelBuilder.Entity<UserPermissionEntity>(b =>
+        {
+            b.HasKey(x => new { x.UserId, x.PermissionId });
+
+            b.HasOne(x => x.User)
+                .WithMany(u => u.UserPermissions)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasOne(x => x.Permission)
+                .WithMany()
+                .HasForeignKey(x => x.PermissionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // AccountChange
+        modelBuilder.Entity<AccountChangeEntity>().HasIndex(x => new { x.TargetType, x.TargetId, x.AtUtc });
 
         // RefreshToken
         modelBuilder.Entity<RefreshTokenEntity>(b =>

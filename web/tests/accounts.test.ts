@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountError, areas, isSame, levelOf, passwordProblem, setLevel, summary } from '../src/modules/accounts/domain/access.ts';
+import { accountError, areas, boxCount, changesBetween, countHeld, flip, holds, isSame, levelOf, menuOf, passwordProblem, permissionsOfRoles, setAll, setLevel, summary } from '../src/modules/accounts/domain/access.ts';
+import { fieldLines, permissionWords } from '../src/modules/accounts/domain/history.ts';
+import { initials } from '../src/core/labels.ts';
 
 const area = (id: string) => areas.find(item => item.id === id)!;
 
@@ -25,8 +27,49 @@ test('half of account management is not shown as all of it', () => {
   assert.equal(levelOf(['Alert.Manage'], area('Alert')), 'manage');
 });
 
+test('a click on a box gives or takes a permission, and changing always includes seeing', () => {
+  const alerts = area('Alert');
+  assert.deepEqual(flip([], [], alerts, 'Manage').sort(), ['Alert.Manage', 'Alert.Read']);
+  assert.deepEqual(flip(['Alert.Read', 'Alert.Manage'], [], alerts, 'Manage'), ['Alert.Read']);
+  assert.deepEqual(flip(['Alert.Read', 'Alert.Manage', 'Parts.Read'], [], alerts, 'Read'), ['Parts.Read']);
+  assert.ok(holds(['Alert.Manage'], alerts, 'Read') && !holds(['Alert.Read'], alerts, 'Manage'));
+});
+
+test('what a role gives already is not given to the person again', () => {
+  const alerts = area('Alert');
+  // Seeing comes from the role; taking the own permission to change away leaves nothing behind.
+  const own = flip([], ['Alert.Read'], alerts, 'Manage');
+  assert.ok(holds(own, alerts, 'Manage'));
+  assert.deepEqual(flip(own, ['Alert.Read'], alerts, 'Manage'), []);
+  const admin = setAll([], [], 'manage');
+  assert.equal(countHeld(admin), boxCount);
+  assert.deepEqual(setAll([], admin, 'manage'), []);
+  assert.deepEqual(setAll([...admin, 'Parts.Read'], [], 'none'), ['Parts.Read']);
+  assert.deepEqual(permissionsOfRoles(['A', 'B'], [{ name: 'A', permissions: ['x', 'y'] }, { name: 'B', permissions: ['y'] }, { name: 'C', permissions: ['z'] }]), ['x', 'y']);
+});
+
+test('the menu preview shows the pages those permissions open', () => {
+  const pages = (permissions: string[]) => menuOf(permissions).flatMap(group => group.items.map(item => item.to));
+  assert.deepEqual(pages([]), ['/guide']);
+  assert.ok(pages(['Alert.Read']).includes('/alerts') && !pages(['Alert.Read']).includes('/phones'));
+  assert.ok(pages(['Alert.Manage']).includes('/alerts') && pages(['Alert.Manage']).includes('/phones'));
+});
+
+test('a change is told in plain words, before saving and in the history', () => {
+  const fields = changesBetween({ fullName: 'An', phoneNumber: '', roles: ['Mod'], permissions: ['Camera.Read'] },
+    { fullName: ' An ', phoneNumber: '0912345678', roles: ['Mod', 'Trực'], permissions: [] });
+  assert.deepEqual(fieldLines({ fields }), ['Điện thoại: trống → 0912345678', 'Vai trò: thêm Trực', 'Quyền: bỏ xem camera']);
+  assert.deepEqual(fieldLines({ fields: [{ field: 'password', removed: [], added: [] }] }), ['Đổi mật khẩu']);
+  assert.equal(permissionWords(['Users.Read', 'Roles.Read', 'Parts.Read', 'Gages.Read']), 'xem tài khoản, 2 quyền của hệ thống khác');
+});
+
+test('two letters stand for a name', () => {
+  assert.equal(initials('Bùi Thị Thu Hằng'), 'BH');
+  assert.equal(initials('admin'), 'AD');
+});
+
 test('a role is described in words', () => {
-  assert.equal(summary([]), 'Chưa có quyền nào trong LV-Vision');
+  assert.equal(summary([]), 'Chưa có quyền nào trong LV Vision');
   assert.match(summary(['Camera.Read', 'Alert.Read', 'Alert.Manage']), /^Xem: camera.*Sửa: cảnh báo/);
 });
 

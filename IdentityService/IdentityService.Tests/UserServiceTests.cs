@@ -23,7 +23,7 @@ public class UserServiceTests
 
         hasher.Setup(h => h.HashPassword("pwd")).Returns("HASH");
 
-        var service = new UserService(repo.Object, hasher.Object, repodept.Object,repouserdept.Object, creatUserValidator.Object, updateUserValidator.Object);
+        var service = new UserService(repo.Object, hasher.Object, repodept.Object, repouserdept.Object, Mock.Of<IPermissionRepository>(), Mock.Of<IRefreshTokenRepository>(), new AccountHistory(Mock.Of<IAccountChangeRepository>(), repo.Object), creatUserValidator.Object, updateUserValidator.Object);
 
         var dto = new CreateUserRequestDto
         {
@@ -53,7 +53,7 @@ public class UserServiceTests
 
         repo.Setup(r => r.GetByIdAsync("ID1", default)).ReturnsAsync((User?)null);
 
-        var service = new UserService(repo.Object, hasher.Object, repodept.Object, repouserdept.Object, creatUserValidator.Object, updateUserValidator.Object);
+        var service = new UserService(repo.Object, hasher.Object, repodept.Object, repouserdept.Object, Mock.Of<IPermissionRepository>(), Mock.Of<IRefreshTokenRepository>(), new AccountHistory(Mock.Of<IAccountChangeRepository>(), repo.Object), creatUserValidator.Object, updateUserValidator.Object);
 
         var ok = await service.DeleteAsync("ID1");
 

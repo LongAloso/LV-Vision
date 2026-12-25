@@ -32,6 +32,7 @@ builder.Services.AddHealthChecks()
         tags: ["ready"]);
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<AccountHistory>();
 builder.Services.AddScoped<RoleService>();
 builder.Services.AddScoped<PermissionService>();
 builder.Services.AddScoped<DepartmentService>();
@@ -245,5 +246,33 @@ static async Task EnsureDevelopmentSchemaAsync(IServiceProvider services)
         )
             CREATE INDEX [IX_refresh_tokens_user_id_session_id]
             ON [dbo].[refresh_tokens] ([user_id], [session_id]);
+
+        IF OBJECT_ID(N'[dbo].[user_permissions]') IS NULL
+        BEGIN
+            CREATE TABLE [dbo].[user_permissions] (
+                [user_id] uniqueidentifier NOT NULL
+                    CONSTRAINT [FK_user_permissions_users_user_id] REFERENCES [dbo].[users] ([id]) ON DELETE CASCADE,
+                [permission_id] uniqueidentifier NOT NULL
+                    CONSTRAINT [FK_user_permissions_permissions_permission_id] REFERENCES [dbo].[permissions] ([id]) ON DELETE CASCADE,
+                CONSTRAINT [PK_user_permissions] PRIMARY KEY ([user_id], [permission_id]));
+            CREATE INDEX [IX_user_permissions_permission_id] ON [dbo].[user_permissions] ([permission_id]);
+        END;
+
+        IF OBJECT_ID(N'[dbo].[account_changes]') IS NULL
+        BEGIN
+            CREATE TABLE [dbo].[account_changes] (
+                [id] uniqueidentifier NOT NULL CONSTRAINT [PK_account_changes] PRIMARY KEY,
+                [at_utc] datetimeoffset NOT NULL,
+                [actor_id] uniqueidentifier NULL,
+                [actor_name] nvarchar(100) NOT NULL,
+                [target_type] nvarchar(10) NOT NULL,
+                [target_id] uniqueidentifier NOT NULL,
+                [target_name] nvarchar(100) NOT NULL,
+                [action] nvarchar(30) NOT NULL,
+                [reason] nvarchar(300) NULL,
+                [fields] nvarchar(max) NOT NULL);
+            CREATE INDEX [IX_account_changes_target_type_target_id_at_utc]
+            ON [dbo].[account_changes] ([target_type], [target_id], [at_utc]);
+        END;
         """);
 }

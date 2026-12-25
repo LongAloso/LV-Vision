@@ -22,19 +22,26 @@ public class AccountRulesTests
     private readonly Mock<IUserRepository> _users = new();
     private readonly Mock<IRoleRepository> _roles = new();
     private readonly Mock<IPermissionRepository> _permissions = new();
+    private readonly Mock<IRefreshTokenRepository> _refreshTokens = new();
+    private readonly Mock<IAccountChangeRepository> _changes = new();
+    private AccountChange? _recorded;
+
+    public AccountRulesTests() => _changes.Setup(c => c.AddAsync(It.IsAny<AccountChange>(), default))
+        .Callback((AccountChange change, CancellationToken _) => _recorded = change);
 
     private UserService Users()
     {
         var hasher = new Mock<IPasswordHasher>();
         hasher.Setup(h => h.HashPassword(It.IsAny<string>())).Returns("HASH");
         return new(_users.Object, hasher.Object, Mock.Of<IDepartmentRepository>(), Mock.Of<IUserDepartmentRepository>(),
+            _permissions.Object, _refreshTokens.Object, new AccountHistory(_changes.Object, _users.Object),
             new CreateUserValidator(), new UpdateUserValidator());
     }
 
     private RoleService Roles()
     {
         _permissions.Setup(p => p.GetByNameAsync(It.IsAny<string>(), default)).ReturnsAsync(new Permission());
-        return new(_roles.Object, _permissions.Object, _users.Object, new CreateRoleValidator(), new UpdateRoleValidator());
+        return new(_roles.Object, _permissions.Object, _users.Object, new AccountHistory(_changes.Object, _users.Object), new CreateRoleValidator(), new UpdateRoleValidator());
     }
 
     private User Known(string id, params string[] roles)
@@ -116,6 +123,73 @@ public class AccountRulesTests
         user.IsActive.Should().Be(active);
         user.ActiveSessionId.Should().BeNull();
         _users.Verify(r => r.IncrementAuthzVersionAsync(Other, default), Times.Once);
+        _refreshTokens.Verify(r => r.RevokeByUserIdAsync(Other, It.IsAny<DateTimeOffset>(), null, default), Times.Once);
+    }
+
+    [Fact]
+    public async Task Signing_someone_out_keeps_the_account_and_its_last_sign_in()
+    {
+        var user = Known(Other);
+        user.LastLoginAtUtc = DateTimeOffset.UtcNow;
+        (await Users().SignOutAsync(Other, Me)).Should().BeTrue();
+        _users.Verify(r => r.UpdateActiveSessionAsync(Other, null, user.LastLoginAtUtc, default), Times.Once);
+        _users.Verify(r => r.IncrementAuthzVersionAsync(Other, default), Times.Once);
+        _refreshTokens.Verify(r => r.RevokeByUserIdAsync(Other, It.IsAny<DateTimeOffset>(), null, default), Times.Once);
+        _recorded!.Action.Should().Be("signed_out");
+        var self = () => Users().SignOutAsync(Other, Other);
+        await self.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task A_permission_of_one_person_takes_effect_and_is_remembered()
+    {
+        var user = Known(Other, "Guard");
+        _permissions.Setup(p => p.GetByNameAsync(SpcPermissions.Alerts.Manage, default)).ReturnsAsync(new Permission());
+        var change = Change(user);
+        change.DirectPermissions = [SpcPermissions.Alerts.Manage];
+        change.Reason = " covers a shift ";
+        await Users().UpdateAsync(Other, change, Me);
+        user.DirectPermissions.Should().Equal(SpcPermissions.Alerts.Manage);
+        _users.Verify(r => r.IncrementAuthzVersionAsync(Other, default), Times.Once);
+        _recorded!.Reason.Should().Be("covers a shift");
+        _recorded.Fields.Should().ContainSingle(f => f.Field == "permissions" && f.Added.Single() == SpcPermissions.Alerts.Manage);
+
+        // An older screen that does not know these permissions leaves them alone.
+        await Users().UpdateAsync(Other, Change(user), Me);
+        user.DirectPermissions.Should().Equal(SpcPermissions.Alerts.Manage);
+        change.DirectPermissions = ["No.Such"];
+        var unknown = () => Users().UpdateAsync(Other, change, Me);
+        await unknown.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task Nobody_gives_themselves_a_permission()
+    {
+        var user = Known(Me, "Guard");
+        var change = Change(user);
+        change.DirectPermissions = [SpcPermissions.Users.Manage];
+        await Users().UpdateAsync(Me, change, Me);
+        user.DirectPermissions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_history_never_holds_a_password()
+    {
+        var user = Known(Other);
+        await Users().UpdateAsync(Other, Change(user, password: Strong), Me);
+        _recorded!.Fields.Should().ContainSingle().Which.Should().BeEquivalentTo(AccountHistory.Password);
+        System.Text.Json.JsonSerializer.Serialize(_recorded).Should().NotContain(Strong).And.NotContain("HASH");
+    }
+
+    [Fact]
+    public async Task A_new_note_on_a_role_signs_nobody_out()
+    {
+        var role = KnownRole("Guard", SpcPermissions.Cameras.Read);
+        await Roles().UpdateAsync(role.Id, new UpdateRoleRequestDto { Description = "Night", Permissions = { SpcPermissions.Cameras.Read } }, Me);
+        _users.Verify(r => r.IncrementAuthzVersionForRoleAsync(role.Id, default), Times.Never);
+        _recorded!.Fields.Should().ContainSingle(f => f.Field == "description");
+        await Roles().UpdateAsync(role.Id, new UpdateRoleRequestDto { Description = "Night" }, Me);
+        _users.Verify(r => r.IncrementAuthzVersionForRoleAsync(role.Id, default), Times.Once);
     }
 
     [Fact]

@@ -29,6 +29,9 @@ public class UpdateRoleValidator : AbstractValidator<UpdateRoleRequestDto>
 {
     public UpdateRoleValidator()
     {
+        RuleFor(x => x.Reason)
+            .MaximumLength(300).WithMessage("Reason must not exceed 300 characters");
+
         RuleFor(x => x.Description)
             .MaximumLength(500).WithMessage("Description must not exceed 500 characters");
 

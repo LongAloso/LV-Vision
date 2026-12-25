@@ -62,6 +62,9 @@ public class UpdateUserValidator : AbstractValidator<UpdateUserRequestDto>
             .NotEmpty().WithMessage("Full Name is required")
             .Length(2, 256).WithMessage("Full Name must be between 2 and 256 characters");
 
+        RuleFor(x => x.Reason)
+            .MaximumLength(300).WithMessage("Reason must not exceed 300 characters");
+
         RuleFor(x => x.Password)
             .Cascade(CascadeMode.Stop)
             .ApplyStandardPasswordRules()

@@ -63,7 +63,8 @@ public class AuthServiceTests
             loginValidatorMock.Object,
             refreshTokenValidatorMock.Object,
             changePasswordValidatorMock.Object,
-            auditMock.Object
+            auditMock.Object,
+            new AccountHistory(Mock.Of<IAccountChangeRepository>(), userRepoMock.Object)
             );
     }
 

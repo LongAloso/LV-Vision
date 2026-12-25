@@ -2,6 +2,7 @@ using IdentityService.Api.Security;
 using IdentityService.Application.DTOs.Common;
 using IdentityService.Application.DTOs.Users;
 using IdentityService.Application.Services;
+using IdentityService.Domain.Entities;
 using IdentityService.Domain.Interfaces;
 using IdentityService.Domain.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -19,9 +20,11 @@ public class UsersController : ControllerBase
     private readonly AuthService _authService;
     private readonly IAuditEventPublisher _audit;
     private readonly IMemoryCache _cache;
+    private readonly AccountHistory _history;
 
-    public UsersController(UserService userService, AuthService authService, IAuditEventPublisher audit, IMemoryCache cache)
+    public UsersController(UserService userService, AuthService authService, IAuditEventPublisher audit, IMemoryCache cache, AccountHistory history)
     {
+        _history = history;
         _cache = cache;
         _userService = userService;
         _authService = authService;
@@ -75,7 +78,7 @@ public class UsersController : ControllerBase
         var reauth = await RequireReauthAsync(reauthPassword, ct);
         if (reauth is not null) return reauth;
 
-        var created = await _userService.CreateAsync(request, ct);
+        var created = await _userService.CreateAsync(request, User.FindFirstValue("uid"), ct);
         await PublishAuditAsync("identity.user_created", "User created.", created.Id, ct,
             new Dictionary<string, object> { ["userName"] = created.UserName });
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
@@ -118,6 +121,31 @@ public class UsersController : ControllerBase
             new Dictionary<string, object> { ["selfUpdate"] = actorUserId == id });
         return Ok(updated);
     }
+
+    /// <summary>Đăng xuất người này khỏi mọi thiết bị.</summary>
+    [HttpPost("{id}/sign-out")]
+    [Authorize(Policy = SpcPermissions.Users.Manage)]
+    public async Task<IActionResult> SignOutUser(
+        string id,
+        [FromHeader(Name = "X-Reauth-Password")] string? reauthPassword,
+        CancellationToken ct)
+    {
+        var reauth = await RequireReauthAsync(reauthPassword, ct);
+        if (reauth is not null) return reauth;
+
+        var before = await _userService.GetByIdAsync(id, ct);
+        var done = await _userService.SignOutAsync(id, User.FindFirstValue("uid"), ct);
+        if (before is null || !done) return NotFound();
+        MemoryPermissionSnapshotService.Forget(_cache, before.Id, before.AuthzVersion);
+        await PublishAuditAsync("identity.user_signed_out", "User signed out by an administrator.", id, ct);
+        return NoContent();
+    }
+
+    /// <summary>Lịch sử thay đổi của một tài khoản, mới nhất trước.</summary>
+    [HttpGet("{id}/changes")]
+    [Authorize(Policy = SpcPermissions.Users.Manage)]
+    public async Task<IActionResult> GetChanges(string id, CancellationToken ct) =>
+        Ok(await _history.ListAsync(AccountChange.UserTarget, id, ct));
 
     /// <summary>
     /// Xóa user (Users.Delete). P3.5: requires re-authentication via

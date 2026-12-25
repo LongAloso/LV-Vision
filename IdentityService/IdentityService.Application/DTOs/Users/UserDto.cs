@@ -17,5 +17,11 @@ public class UserDto
     public List<string> Roles { get; set; } = new();
     public List<string> RoleIds { get; set; } = new();
     public List<string> Departments { get; set; } = new();
+    /// <summary>Permissions given to this person alone, on top of those of the roles.</summary>
+    public List<string> DirectPermissions { get; set; } = new();
     public long AuthzVersion { get; set; }
+    public bool MustChangePassword { get; set; }
+    public DateTimeOffset? PasswordChangedAtUtc { get; set; }
+    public DateTimeOffset? LastLoginAtUtc { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
 }

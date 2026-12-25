@@ -1,6 +1,7 @@
 using IdentityService.Application.DTOs.Common;
 using IdentityService.Application.DTOs.Roles;
 using IdentityService.Application.Services;
+using IdentityService.Domain.Entities;
 using IdentityService.Domain.Interfaces;
 using IdentityService.Domain.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -16,9 +17,11 @@ public class RolesController : ControllerBase
     private readonly RoleService _roleService;
     private readonly AuthService _authService;
     private readonly IAuditEventPublisher _audit;
+    private readonly AccountHistory _history;
 
-    public RolesController(RoleService roleService, AuthService authService, IAuditEventPublisher audit)
+    public RolesController(RoleService roleService, AuthService authService, IAuditEventPublisher audit, AccountHistory history)
     {
+        _history = history;
         _roleService = roleService;
         _authService = authService;
         _audit = audit;
@@ -50,6 +53,12 @@ public class RolesController : ControllerBase
         return Ok(role);
     }
 
+    /// <summary>Lịch sử thay đổi của một vai trò, mới nhất trước.</summary>
+    [HttpGet("{id}/changes")]
+    [Authorize(Policy = SpcPermissions.Roles.Manage)]
+    public async Task<IActionResult> GetChanges(string id, CancellationToken ct) =>
+        Ok(await _history.ListAsync(AccountChange.RoleTarget, id, ct));
+
     [HttpPost]
     [Authorize(Policy = SpcPermissions.Roles.Manage)]
     public async Task<IActionResult> Create(
@@ -60,7 +69,7 @@ public class RolesController : ControllerBase
         var reauth = await RequireReauthAsync(reauthPassword, ct);
         if (reauth is not null) return reauth;
 
-        var created = await _roleService.CreateAsync(request, ct);
+        var created = await _roleService.CreateAsync(request, User.FindFirstValue("uid"), ct);
         await PublishAuditAsync("identity.role_created", "Role created.", "Role", created.Id, ct,
             new Dictionary<string, object> { ["roleName"] = created.Name });
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);

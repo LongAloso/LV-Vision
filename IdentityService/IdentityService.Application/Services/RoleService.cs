@@ -13,6 +13,7 @@ public class RoleService
     private readonly IRoleRepository _roleRepository;
     private readonly IPermissionRepository _permissionRepository;
     private readonly IUserRepository _userRepository;
+    private readonly AccountHistory _history;
     private readonly IValidator<CreateRoleRequestDto> _createValidator;
     private readonly IValidator<UpdateRoleRequestDto> _updateValidator;
 
@@ -20,12 +21,14 @@ public class RoleService
         IRoleRepository roleRepository, 
         IPermissionRepository permissionRepository, 
         IUserRepository userRepository,
+        AccountHistory history,
         IValidator<CreateRoleRequestDto> createValidator,
         IValidator<UpdateRoleRequestDto> updateValidator)
     {
         _roleRepository = roleRepository;
         _permissionRepository = permissionRepository;
         _userRepository = userRepository;
+        _history = history;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -63,7 +66,7 @@ public class RoleService
         return role is null ? null : MapToDto(role);
     }
 
-    public async Task<RoleDto> CreateAsync(CreateRoleRequestDto request, CancellationToken ct = default)
+    public async Task<RoleDto> CreateAsync(CreateRoleRequestDto request, string? actorUserId = null, CancellationToken ct = default)
     {
         await _createValidator.ValidateAndThrowAsync(request, ct);
 
@@ -87,6 +90,8 @@ public class RoleService
         };
 
         await _roleRepository.CreateAsync(role, ct);
+        await _history.RecordRoleAsync(role, actorUserId, "created", ct,
+            fields: AccountHistory.Set("permissions", [], role.Permissions));
         return MapToDto(role);
     }
 
@@ -105,11 +110,18 @@ public class RoleService
                 throw new InvalidOperationException($"Permission '{permName}' does not exist.");
         }
 
+        var description = AccountHistory.Text("description", role.Description, request.Description);
+        var permissions = AccountHistory.Set("permissions", role.Permissions, request.Permissions);
+
         role.Description = request.Description;
         role.Permissions = request.Permissions.Distinct().ToList();
 
         await _roleRepository.UpdateAsync(role, ct);
-        await _userRepository.IncrementAuthzVersionForRoleAsync(role.Id, ct);
+        // Holders sign in again, but not for a new note.
+        if (permissions is not null)
+            await _userRepository.IncrementAuthzVersionForRoleAsync(role.Id, ct);
+        if (description is not null || permissions is not null)
+            await _history.RecordRoleAsync(role, actorUserId, "updated", ct, request.Reason, description, permissions);
         return MapToDto(role);
     }
 
@@ -121,6 +133,7 @@ public class RoleService
 
         await _userRepository.IncrementAuthzVersionForRoleAsync(id, ct);
         await _roleRepository.DeleteAsync(id, ct);
+        await _history.RecordRoleAsync(role, actorUserId, "deleted", ct);
         return true;
     }
 

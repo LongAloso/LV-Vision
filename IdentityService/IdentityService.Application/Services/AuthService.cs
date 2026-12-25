@@ -21,6 +21,7 @@ public class AuthService
     private readonly IValidator<RefreshTokenRequestDto> _refreshTokenValidator;
     private readonly IValidator<ChangePasswordRequestDto> _changePasswordValidator;
     private readonly IAuditEventPublisher _audit;
+    private readonly AccountHistory _history;
 
     public AuthService(
         IUserRepository userRepository,
@@ -33,7 +34,8 @@ public class AuthService
         IValidator<LoginRequestDto> loginValidator,
         IValidator<RefreshTokenRequestDto> refreshTokenValidator,
         IValidator<ChangePasswordRequestDto> changePasswordValidator,
-        IAuditEventPublisher audit)
+        IAuditEventPublisher audit,
+        AccountHistory history)
     {
         _userRepository = userRepository;
         _refreshTokenRepository = refreshTokenRepository;
@@ -46,6 +48,7 @@ public class AuthService
         _refreshTokenValidator = refreshTokenValidator;
         _changePasswordValidator = changePasswordValidator;
         _audit = audit;
+        _history = history;
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginRequestDto request, CancellationToken cancellationToken = default)
@@ -197,6 +200,7 @@ public class AuthService
             userId: user.Id,
             userName: user.UserName,
             cancellationToken: cancellationToken);
+        await _history.RecordUserAsync(user, user.Id, "updated", cancellationToken, fields: AccountHistory.Password);
     }
 
     public async Task<AuthResponseDto> RefreshTokenAsync(RefreshTokenRequestDto request, CancellationToken cancellationToken = default)
@@ -390,7 +394,7 @@ public class AuthService
 
     private async Task<HashSet<string>> ResolvePermissionsAsync(User user, CancellationToken cancellationToken)
     {
-        var permissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var permissions = new HashSet<string>(user.DirectPermissions, StringComparer.OrdinalIgnoreCase);
         if (user.Roles is null)
             return permissions;
 

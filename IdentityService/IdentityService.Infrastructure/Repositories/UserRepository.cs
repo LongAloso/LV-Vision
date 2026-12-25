@@ -19,16 +19,18 @@ public class UserRepository : IUserRepository
         _dbContext = dbContext;
     }
 
+    /// <summary>Accounts with everything MapToDomain reads.</summary>
+    private IQueryable<UserEntity> Accounts => _dbContext.Users
+        .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+        .Include(u => u.UserDepartments).ThenInclude(ud => ud.Department)
+        .Include(u => u.UserPermissions).ThenInclude(up => up.Permission);
+
     public async Task<User?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
     {
         if (!Guid.TryParse(id, out var guid))
             return null;
 
-        var entity = await _dbContext.Users
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-            .Include(u => u.UserDepartments)
-                .ThenInclude(ud => ud.Department)
+        var entity = await Accounts
             .FirstOrDefaultAsync(u => u.Id == guid, cancellationToken);
 
         return entity is null ? null : MapToDomain(entity);
@@ -36,11 +38,7 @@ public class UserRepository : IUserRepository
 
     public async Task<User?> GetByUserNameAsync(string userName, CancellationToken cancellationToken = default)
     {
-        var entity = await _dbContext.Users
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-            .Include(u => u.UserDepartments)
-                .ThenInclude(ud => ud.Department)
+        var entity = await Accounts
             .FirstOrDefaultAsync(u => u.UserName.Trim().ToUpper() == userName.Trim().ToUpper(), cancellationToken);
 
         return entity is null ? null : MapToDomain(entity);
@@ -55,11 +53,7 @@ public class UserRepository : IUserRepository
 
     public async Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
-        var entity = await _dbContext.Users
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-            .Include(u => u.UserDepartments)
-                .ThenInclude(ud => ud.Department)
+        var entity = await Accounts
             .FirstOrDefaultAsync(u => u.Email.ToUpper() == email.Trim().ToUpper(), cancellationToken);
 
         return entity is null ? null : MapToDomain(entity);
@@ -67,11 +61,7 @@ public class UserRepository : IUserRepository
 
     public async Task<User?> GetByUserNameOrEmailAsync(string userNameOrEmail, CancellationToken cancellationToken = default)
     {
-        var entity = await _dbContext.Users
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-            .Include(u => u.UserDepartments)
-                .ThenInclude(ud => ud.Department)
+        var entity = await Accounts
             .FirstOrDefaultAsync(u =>
                 u.UserName.Trim().ToUpper() == userNameOrEmail.Trim().ToUpper() ||
                 u.Email.Trim().ToUpper() == userNameOrEmail.Trim().ToUpper(),
@@ -158,9 +148,7 @@ public class UserRepository : IUserRepository
         if (!Guid.TryParse(user.Id, out var guid))
             throw new InvalidOperationException("Invalid user id");
 
-        var entity = await _dbContext.Users
-            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
-            .Include(u => u.UserDepartments).ThenInclude(ud => ud.Department)
+        var entity = await Accounts
             .FirstOrDefaultAsync(u => u.Id == guid, cancellationToken);
 
         if (entity is null)
@@ -223,6 +211,14 @@ public class UserRepository : IUserRepository
                 });
             }
         }
+
+        var directPermissions = user.DirectPermissions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var gone in entity.UserPermissions.Where(up => !directPermissions.Contains(up.Permission.Code)).ToList())
+            entity.UserPermissions.Remove(gone);
+
+        directPermissions.ExceptWith(entity.UserPermissions.Select(up => up.Permission.Code));
+        foreach (var permission in await _dbContext.Permissions.Where(p => directPermissions.Contains(p.Code)).ToListAsync(cancellationToken))
+            entity.UserPermissions.Add(new UserPermissionEntity { UserId = entity.Id, PermissionId = permission.Id, User = entity, Permission = permission });
 
         // =========================
         // sync departments 
@@ -391,11 +387,7 @@ public class UserRepository : IUserRepository
         int page,
         int pageSize)
     {
-        var query = _dbContext.Users
-            .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
-            .Include(u => u.UserDepartments)
-                .ThenInclude(ud => ud.Department)
+        var query = Accounts
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -474,6 +466,7 @@ public class UserRepository : IUserRepository
             ActiveSessionId = entity.ActiveSessionId,
             Roles = entity.UserRoles.Select(ur => ur.Role.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             Departments = deptIds,
+            DirectPermissions = entity.UserPermissions.Select(up => up.Permission.Code).Order(StringComparer.OrdinalIgnoreCase).ToList(),
             RoleIds = roleIds,
             AuthzVersion = entity.AuthzVersion,
             CreatedAtUtc = entity.CreatedAtUtc

@@ -79,12 +79,47 @@ def verify() -> None:
         status, token = login(person["userName"], second)
         assert call("GET", "/auth/me", token=token)[1]["permissions"] == ["Camera.Read"]
 
+        # A permission of one person comes on top of the role, and an older screen that leaves it out changes nothing.
+        page = f"/users/{user['id']}"
+        extra = {**user, "directPermissions": ["Behavior.Read"], "reason": "Trực thay ca đêm"}
+        status, saved = call("PUT", page, extra, admin)
+        assert status == 200 and saved["directPermissions"] == ["Behavior.Read"], (status, saved)
+        assert call("GET", "/auth/me", token=token)[0] == 401, "new permissions need a new sign-in"
+        status, token = login(person["userName"], second)
+        assert set(call("GET", "/auth/me", token=token)[1]["permissions"]) == {"Camera.Read", "Behavior.Read"}
+        status, saved = call("PUT", page, {**user, "directPermissions": None}, admin)
+        assert status == 200 and saved["directPermissions"] == ["Behavior.Read"], (status, saved)
+        assert call("PUT", page, {**user, "directPermissions": ["No.Such"]}, admin)[0] == 409
+        mine = {**user, "directPermissions": ["Users.Manage"], "roles": ["Admin"]}
+        assert call("PUT", page, mine, token)[0] == 200, "everyone may change their own name"
+        assert set(call("GET", "/auth/me", token=token)[1]["permissions"]) == {"Camera.Read", "Behavior.Read"}, "but not their rights"
+
+        # Signed out by an administrator: the open session ends, the password still works.
+        assert call("POST", f"{page}/sign-out", token=admin, confirm="wrong")[0] == 401
+        assert call("POST", f"{page}/sign-out", token=token, confirm=second)[0] == 403
+        assert call("POST", f"{page}/sign-out", token=admin)[0] == 204
+        assert call("GET", "/auth/me", token=token)[0] == 401
+        status, token = login(person["userName"], second)
+        assert status == 200 and call("GET", page, token=admin)[1]["lastLoginAtUtc"]
+
         # Locked: signed out at once, and no way back in until unlocked.
         locked = {**user, "isActive": False}
         assert call("PUT", f"/users/{user['id']}", locked, admin)[0] == 200
         assert call("GET", "/auth/me", token=token)[0] == 401 and login(person["userName"], second)[0] == 401
         assert call("PUT", f"/users/{user['id']}", locked | {"isActive": True}, admin)[0] == 200
         assert login(person["userName"], second)[0] == 200
+
+        # The history: newest first, with who, what and why, and never a password.
+        assert call("GET", f"{page}/changes", token=token)[0] in (401, 403)
+        history = call("GET", f"{page}/changes", token=admin)[1]
+        assert [item["action"] for item in history] == ["unlocked", "locked", "signed_out", "updated", "updated", "created"], history
+        given = history[3]
+        assert (given["actorName"], given["reason"]) == ("admin", "Trực thay ca đêm"), given
+        assert given["fields"] == [{"field": "permissions", "removed": [], "added": ["Behavior.Read"]}], given
+        assert first not in json.dumps(history) and second not in json.dumps(history)
+        changes = call("GET", f"/roles/{role['id']}/changes", token=admin)[1]
+        assert [item["action"] for item in changes] == ["updated", "created"], changes
+        assert changes[0]["fields"] == [{"field": "permissions", "removed": ["Alert.Manage", "Alert.Read"], "added": []}], changes
 
         # Nobody shuts themselves out.
         me = call("GET", "/users?pageSize=300&search=admin", token=admin)[1]["items"]
@@ -94,7 +129,7 @@ def verify() -> None:
         top = next(item for item in call("GET", "/roles?pageSize=300", token=admin)[1]["items"] if item["name"] == "Admin")
         assert call("PUT", f"/roles/{top['id']}", {"permissions": []}, admin)[0] == 409
         assert call("DELETE", f"/roles/{top['id']}", token=admin)[0] == 409
-        print("Accounts PASS: roles, users, first password, locking, nobody shuts themselves out")
+        print("Accounts PASS: roles, users, first password, own permissions, signing out, history, locking, nobody shuts themselves out")
     finally:
         if user and user.get("id"):
             call("DELETE", f"/users/{user['id']}", token=admin)

@@ -13,6 +13,9 @@ public class UserService
     private readonly IPasswordHasher _passwordHasher;
     private readonly IDepartmentRepository _departmentRepository;
     private readonly IUserDepartmentRepository _userDepartmentRepository;
+    private readonly IPermissionRepository _permissionRepository;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly AccountHistory _history;
     private readonly IValidator<CreateUserRequestDto> _createValidator;
     private readonly IValidator<UpdateUserRequestDto> _updateValidator;
 
@@ -21,6 +24,9 @@ public class UserService
         IPasswordHasher passwordHasher,
         IDepartmentRepository departmentRepository,
         IUserDepartmentRepository userDepartmentRepository,
+        IPermissionRepository permissionRepository,
+        IRefreshTokenRepository refreshTokenRepository,
+        AccountHistory history,
         IValidator<CreateUserRequestDto> createValidator,
         IValidator<UpdateUserRequestDto> updateValidator)
     {
@@ -28,6 +34,9 @@ public class UserService
         _passwordHasher = passwordHasher;
         _departmentRepository = departmentRepository;
         _userDepartmentRepository = userDepartmentRepository;
+        _permissionRepository = permissionRepository;
+        _refreshTokenRepository = refreshTokenRepository;
+        _history = history;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -59,7 +68,7 @@ public class UserService
         return user is null ? null : MapToDto(user);
     }
 
-    public async Task<UserDto> CreateAsync(CreateUserRequestDto request, CancellationToken cancellationToken = default)
+    public async Task<UserDto> CreateAsync(CreateUserRequestDto request, string? actorUserId = null, CancellationToken cancellationToken = default)
     {
         await _createValidator.ValidateAndThrowAsync(request, cancellationToken);
         if (await _userRepository.GetByUserNameAsync(request.UserName, cancellationToken) is not null)
@@ -88,8 +97,10 @@ public class UserService
         await _userRepository.CreateAsync(user, cancellationToken);
         await AssignDepartmentsInternalAsync(user.Id, request.Departments, cancellationToken);
 
-        var reloaded = await _userRepository.GetByIdAsync(user.Id, cancellationToken);
-        return MapToDto(reloaded ?? user);
+        var saved = await _userRepository.GetByIdAsync(user.Id, cancellationToken) ?? user;
+        await _history.RecordUserAsync(saved, actorUserId, "created", cancellationToken,
+            fields: AccountHistory.Set("roles", [], saved.Roles));
+        return MapToDto(saved);
     }
 
     public async Task<UserDto?> UpdateAsync(string id, UpdateUserRequestDto request, string? actorUserId = null, CancellationToken cancellationToken = default)
@@ -103,6 +114,9 @@ public class UserService
         if (isSelf && !request.IsActive)
             throw new InvalidOperationException("Bạn không thể tự khóa tài khoản của mình.");
         await RequireFreeEmailAsync(request.Email, user.Id, cancellationToken);
+        var directPermissions = isSelf || request.DirectPermissions is null
+            ? user.DirectPermissions
+            : await KnownPermissionsAsync(request.DirectPermissions, cancellationToken);
 
         // A locked account, or one whose password was reset by someone else, must not stay signed in.
         var endSession = !isSelf && (user.IsActive && !request.IsActive || !string.IsNullOrWhiteSpace(request.Password));
@@ -111,6 +125,8 @@ public class UserService
 
         var oldRoles = (user.Roles ?? new List<string>()).ToList();
         var oldDepartments = (user.Departments ?? new List<string>()).ToList();
+        var oldPermissions = user.DirectPermissions.ToList();
+        var (oldName, oldEmail, oldPhone, wasActive) = (user.FullName, user.Email, user.PhoneNumber, user.IsActive);
 
         user.FullName = request.FullName;
         user.Email = request.Email;
@@ -118,6 +134,7 @@ public class UserService
         if (!isSelf)
         {
             user.Roles = request.Roles;
+            user.DirectPermissions = directPermissions;
         }
         user.DisplayDefault = request.DisplayDefault ?? user.DisplayDefault;
         user.MeasurementType = request.MeasurementType ?? user.MeasurementType;
@@ -149,13 +166,54 @@ public class UserService
         var rolesChanged = !isSelf && !oldRoles.SequenceEqual(request.Roles ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
         var departmentsChanged = !isSelf && !oldDepartments.SequenceEqual(request.Departments ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
 
-        if (rolesChanged || departmentsChanged || endSession)
+        var permissionsChanged = AccountHistory.Set("permissions", oldPermissions, directPermissions);
+
+        if (rolesChanged || departmentsChanged || permissionsChanged is not null || endSession)
         {
             await _userRepository.IncrementAuthzVersionAsync(user.Id, cancellationToken);
         }
+        if (endSession)
+            await _refreshTokenRepository.RevokeByUserIdAsync(user.Id, DateTimeOffset.UtcNow, null, cancellationToken);
 
-        var reloaded = await _userRepository.GetByIdAsync(user.Id, cancellationToken);
-        return MapToDto(reloaded ?? user);
+        var saved = await _userRepository.GetByIdAsync(user.Id, cancellationToken) ?? user;
+        FieldChange?[] changes =
+        [
+            AccountHistory.Text("fullName", oldName, saved.FullName),
+            AccountHistory.Text("email", oldEmail, saved.Email),
+            AccountHistory.Text("phoneNumber", oldPhone, saved.PhoneNumber),
+            AccountHistory.Set("roles", oldRoles, saved.Roles),
+            permissionsChanged,
+            string.IsNullOrWhiteSpace(request.Password) ? null : AccountHistory.Password
+        ];
+        if (wasActive != saved.IsActive || changes.Any(change => change is not null))
+            await _history.RecordUserAsync(saved, actorUserId,
+                wasActive == saved.IsActive ? "updated" : saved.IsActive ? "unlocked" : "locked",
+                cancellationToken, request.Reason, changes);
+        return MapToDto(saved);
+    }
+
+    /// <summary>Signs someone out on every device. They can sign in again with the same password.</summary>
+    public async Task<bool> SignOutAsync(string id, string? actorUserId, CancellationToken cancellationToken = default)
+    {
+        var user = await _userRepository.GetByIdAsync(id, cancellationToken);
+        if (user is null) return false;
+        if (IsSameUser(actorUserId, user.Id))
+            throw new InvalidOperationException("Hãy tự đăng xuất ở menu tên của bạn.");
+
+        await _userRepository.UpdateActiveSessionAsync(user.Id, null, user.LastLoginAtUtc, cancellationToken);
+        await _refreshTokenRepository.RevokeByUserIdAsync(user.Id, DateTimeOffset.UtcNow, null, cancellationToken);
+        await _userRepository.IncrementAuthzVersionAsync(user.Id, cancellationToken);
+        await _history.RecordUserAsync(user, actorUserId, "signed_out", cancellationToken);
+        return true;
+    }
+
+    private async Task<List<string>> KnownPermissionsAsync(IEnumerable<string> names, CancellationToken ct)
+    {
+        var wanted = names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var name in wanted)
+            if (await _permissionRepository.GetByNameAsync(name, ct) is null)
+                throw new InvalidOperationException($"Permission '{name}' does not exist.");
+        return wanted;
     }
 
     private async Task AssignDepartmentsInternalAsync(string userId, List<string> departmentIds, CancellationToken ct)
@@ -198,6 +256,7 @@ public class UserService
             throw new InvalidOperationException("Bạn không thể tự xóa tài khoản của mình.");
 
         await _userRepository.DeleteAsync(id, cancellationToken);
+        await _history.RecordUserAsync(user, actorUserId, "deleted", cancellationToken);
         return true;
     }
 
@@ -240,6 +299,11 @@ public class UserService
         Roles = user.Roles,
         RoleIds = user.RoleIds,
         Departments = user.Departments,
-        AuthzVersion = user.AuthzVersion
+        DirectPermissions = user.DirectPermissions,
+        AuthzVersion = user.AuthzVersion,
+        MustChangePassword = user.MustChangePassword,
+        PasswordChangedAtUtc = user.PasswordChangedAtUtc,
+        LastLoginAtUtc = user.LastLoginAtUtc,
+        CreatedAtUtc = user.CreatedAtUtc
     };
 }

@@ -15,4 +15,8 @@ public class UpdateUserRequestDto
 
     public List<string> Roles { get; set; } = new();
     public List<string> Departments { get; set; } = new();
+    /// <summary>Left out: stays as it is.</summary>
+    public List<string>? DirectPermissions { get; set; }
+    /// <summary>Why, for the history of the account.</summary>
+    public string? Reason { get; set; }
 }

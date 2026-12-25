@@ -40,7 +40,10 @@ const sections: Section[] = [
   { id: 'tai-khoan', title: 'Tài khoản và mật khẩu', to: '/users', open: 'Mở trang Người dùng', permission: 'Users.Manage', steps: [
     'Đổi mật khẩu: bấm tên của bạn ở góc trên bên phải, chọn Đổi mật khẩu. Trên điện thoại, mục này nằm cuối Menu. Mật khẩu dùng quá 90 ngày thì phải đổi khi đăng nhập.',
     'Mỗi người nên có tài khoản riêng, để biết ai đã xem và xử lý cảnh báo.',
-    'Người quản trị thêm người ở trang Người dùng, và đặt quyền ở trang Vai trò và quyền.',
+    'Người quản trị thêm người ở trang Người dùng, và đặt quyền chung cho cả nhóm ở trang Vai trò và quyền. Vai trò gần giống nhau thì bấm Nhân bản rồi sửa.',
+    'Bấm vào một người để mở chi tiết. Ở thẻ Phân quyền, bạn gán vai trò, chép quyền từ người khác, hoặc cấp thêm quyền riêng cho một mình người đó. Thẻ Xem trước menu cho biết người đó sẽ thấy những trang nào.',
+    'Thay đổi chỉ có hiệu lực sau khi bấm Lưu và nhập mật khẩu của bạn. Nên ghi lý do, để sau này xem lại ở Lịch sử thay đổi.',
+    'Có người quên đăng xuất hoặc mất điện thoại thì bấm Buộc đăng xuất.',
     'Ai nghỉ việc thì khóa tài khoản. Người đó bị thoát ra, còn các cảnh báo đã xử lý vẫn giữ nguyên.',
   ] },
 ];

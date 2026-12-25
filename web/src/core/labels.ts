@@ -20,6 +20,12 @@ export const alertStatusOptions = Object.entries(alertStatuses).map(([value, { t
 export const severityLabel = (code: string): Label => severities[code] || { text: code, tone: 'muted' };
 export const alertStatusLabel = (code: string): Label => alertStatuses[code] || { text: code, tone: 'muted' };
 
+/** Two letters for a round picture: first and last word of the name. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/);
+  return (words.length > 1 ? words[0][0] + words[words.length - 1][0] : name.trim().slice(0, 2)).toUpperCase();
+}
+
 const dateTime = new Intl.DateTimeFormat('vi-VN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
 const time = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });

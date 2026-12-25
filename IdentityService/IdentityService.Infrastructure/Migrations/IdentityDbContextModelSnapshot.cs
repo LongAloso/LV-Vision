@@ -22,6 +22,66 @@ namespace IdentityService.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("IdentityService.Infrastructure.Persistence.Entities.AccountChangeEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("actor_name");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("at_utc");
+
+                    b.Property<string>("Fields")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("fields");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("target_name");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("target_type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetType", "TargetId", "AtUtc");
+
+                    b.ToTable("account_changes");
+                });
+
             modelBuilder.Entity("IdentityService.Infrastructure.Persistence.Entities.CustomFieldDefinitionEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -440,6 +500,23 @@ namespace IdentityService.Infrastructure.Migrations
                     b.ToTable("users");
                 });
 
+            modelBuilder.Entity("IdentityService.Infrastructure.Persistence.Entities.UserPermissionEntity", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("PermissionId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("permission_id");
+
+                    b.HasKey("UserId", "PermissionId");
+
+                    b.HasIndex("PermissionId");
+
+                    b.ToTable("user_permissions");
+                });
+
             modelBuilder.Entity("IdentityService.Infrastructure.Persistence.Entities.UserRoleEntity", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -534,6 +611,25 @@ namespace IdentityService.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("IdentityService.Infrastructure.Persistence.Entities.UserPermissionEntity", b =>
+                {
+                    b.HasOne("IdentityService.Infrastructure.Persistence.Entities.PermissionEntity", "Permission")
+                        .WithMany()
+                        .HasForeignKey("PermissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("IdentityService.Infrastructure.Persistence.Entities.UserEntity", "User")
+                        .WithMany("UserPermissions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Permission");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("IdentityService.Infrastructure.Persistence.Entities.DepartmentEntity", b =>
                 {
                     b.Navigation("Children");
@@ -558,6 +654,8 @@ namespace IdentityService.Infrastructure.Migrations
                     b.Navigation("RefreshTokens");
 
                     b.Navigation("UserDepartments");
+
+                    b.Navigation("UserPermissions");
 
                     b.Navigation("UserRoles");
                 });

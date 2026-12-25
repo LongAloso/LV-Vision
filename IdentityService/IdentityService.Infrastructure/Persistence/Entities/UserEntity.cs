@@ -85,5 +85,6 @@ public class UserEntity
 
     public ICollection<UserRoleEntity> UserRoles { get; set; } = new List<UserRoleEntity>();
     public ICollection<UserDepartmentEntity> UserDepartments { get; set; } = new List<UserDepartmentEntity>();
+    public ICollection<UserPermissionEntity> UserPermissions { get; set; } = new List<UserPermissionEntity>();
     public ICollection<RefreshTokenEntity> RefreshTokens { get; set; } = new List<RefreshTokenEntity>();
 }
