@@ -50,7 +50,7 @@ onUnmounted(() => { closed = true; if (picture.value) URL.revokeObjectURL(pictur
     <template v-else-if="state === 'unreachable' && !starting">
       <div class="notice critical"><i class="pi pi-times-circle" /><div><strong>{{ problem.title }}.</strong> Camera đã được lưu. {{ reasonKnown ? problem.advice : 'Hãy kiểm tra lần lượt:' }} <template v-if="reasonKnown">{{ problem.retry }}</template></div></div>
       <ol v-if="!reasonKnown">
-        <li>Camera đang có điện và ở cùng mạng với máy chủ LV-Vision.</li>
+        <li>Camera đang có điện và ở cùng mạng với máy chủ LV Vision.</li>
         <li>Địa chỉ IP đúng. Router có thể đã cấp địa chỉ khác sau khi mất điện.</li>
         <li>{{ secretLabel }} đúng từng chữ hoa, chữ thường.</li>
         <li>Đã bật RTSP (có nơi ghi là “Xem trong mạng LAN”) trong ứng dụng của camera.</li>

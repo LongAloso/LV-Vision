@@ -36,7 +36,7 @@ code { font: .88em var(--mono); }
 .card-body { padding: 14px; }
 
 /* Buttons */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--control); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: .93rem; font-weight: 700; white-space: nowrap; transition: background .15s, border-color .15s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--control); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: .93rem; font-weight: 700; white-space: nowrap; }
 .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--line-strong); }
 .btn:disabled { opacity: .5; }
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
@@ -127,7 +127,4 @@ textarea.input { resize: vertical; }
   .table.stack .row-actions { flex: 1; flex-wrap: wrap; padding-top: 8px; } .table.stack .row-actions .btn { flex: 1; }
   .table.stack td::before { content: attr(data-label); color: var(--slate); font-size: .87rem; text-align: left; flex: none; }
   .table.stack td:not([data-label])::before { content: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Alert } from '../src/core/api/types.ts';
 import { dwellText, formatDay, formatDuration, timeAgo } from '../src/core/labels.ts';
-import { cropAround, metricRow, samePerson } from '../src/modules/behavior/domain/alerts.ts';
+import { cropAround, metricRow, newcomers, samePerson } from '../src/modules/behavior/domain/alerts.ts';
 
 const alert = (id: string, zoneId: string, detectedAt: string, trackId?: number) =>
   ({ id, zoneId, detectedAt, cameraId: 'cam', behaviorCode: 'PERSON_SITTING', metrics: { trackId } }) as unknown as Alert;
@@ -42,4 +42,11 @@ test('each behaviour says what the person was doing', () => {
   assert.equal(lasting('LYING_MOTIONLESS', 30), 'đã nằm im 30 giây');
   assert.equal(lasting('SOMETHING_NEW', 65), 'đã kéo dài 1 phút 5 giây');
   assert.equal(lasting('PERSON_SITTING'), '');
+});
+
+test('only alerts that just came in are marked as new', () => {
+  const old = [alert('2', 'a', '2026-12-23T10:05:00Z'), alert('1', 'a', '2026-12-23T10:00:00Z')];
+  const older = alert('0', 'a', '2026-12-23T09:00:00Z');
+  assert.deepEqual([...newcomers(old, [alert('3', 'a', '2026-12-23T10:06:00Z'), ...old])], ['3']);
+  assert.deepEqual([...newcomers(old, [old[0], older])], []);
 });

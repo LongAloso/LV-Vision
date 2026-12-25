@@ -12,5 +12,6 @@ apply();
 export function toggleTheme(): void {
   theme.value = theme.value === 'dark' ? 'light' : 'dark';
   localStorage.setItem(key, theme.value);
-  apply();
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still || !document.startViewTransition) apply(); else document.startViewTransition(apply);
 }

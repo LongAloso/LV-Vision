@@ -15,7 +15,7 @@ defineEmits<{ retry: [] }>();
 </template>
 
 <style scoped>
-.state { display: grid; justify-items: center; gap: 8px; padding: 44px 14px; text-align: center; }
+.state { display: grid; justify-items: center; gap: 8px; padding: 44px 14px; text-align: center; animation: fade var(--normal) .08s backwards; }
 .state > .pi { font-size: 1.5rem; color: var(--slate); margin-bottom: 4px; }
 .state p { color: var(--slate); max-width: 46ch; margin-bottom: 6px; }
 </style>

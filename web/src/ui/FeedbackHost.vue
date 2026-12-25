@@ -4,13 +4,13 @@ import ModalDialog from './ModalDialog.vue';
 </script>
 
 <template>
-  <div class="toasts" aria-live="polite">
+  <TransitionGroup tag="div" name="toast" class="toasts" aria-live="polite">
     <div v-for="item in toasts" :key="item.id" class="toast" :class="item.tone">
       <i class="pi" :class="item.tone === 'ok' ? 'pi-check-circle' : 'pi-exclamation-circle'" aria-hidden="true" />
       <span>{{ item.text }}</span>
       <button type="button" class="icon-btn" aria-label="Đóng thông báo" @click="dismissToast(item.id)"><i class="pi pi-times" /></button>
     </div>
-  </div>
+  </TransitionGroup>
   <ModalDialog v-if="confirmation" :title="confirmation.title" @close="confirmation.resolve(false)">
     <p>{{ confirmation.body }}</p>
     <template #footer>

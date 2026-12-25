@@ -1,4 +1,4 @@
-# Học code LV-Vision theo từng giai đoạn
+# Học code LV Vision theo từng giai đoạn
 
 Đọc [ROADMAP](../ROADMAP.md) để biết **cần làm gì**, rồi mở bài học tương ứng để biết **code đang chạy như thế nào và tự kiểm tra ra sao**.
 

@@ -6,7 +6,7 @@ from sqlalchemy import text
 from app.routers.statistics import router as statistics_router
 from app.store import engine
 
-app = FastAPI(title="LV-Vision Report Service")
+app = FastAPI(title="LV Vision Report Service")
 app.include_router(statistics_router)
 
 

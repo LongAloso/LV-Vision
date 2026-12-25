@@ -34,12 +34,12 @@ defineExpose({ focusSearch: () => box.value?.focus() });
   <nav aria-label="Menu chính">
     <section v-for="group in shown" :key="group.title">
       <h2><button type="button" :aria-expanded="isOpen(group.title)" @click="fold(group.title)">{{ group.title }}<i class="pi" :class="isOpen(group.title) ? 'pi-minus' : 'pi-plus'" aria-hidden="true" /></button></h2>
-      <template v-if="isOpen(group.title)"><RouterLink v-for="item in group.items" :key="item.to" :to="item.to" class="nav-item"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.label }}</RouterLink></template>
+      <div class="fold" :class="{ open: isOpen(group.title) }"><div><RouterLink v-for="item in group.items" :key="item.to" :to="item.to" class="nav-item"><i class="pi" :class="item.icon" aria-hidden="true" />{{ item.label }}</RouterLink></div></div>
     </section>
     <p v-if="!shown.length" class="none">Không có trang nào tên như vậy.</p>
     <section v-if="!query.trim()">
       <h2><button type="button" :aria-expanded="folded.has('planned')" @click="fold('planned')">Sắp có ({{ plannedItems.length }})<i class="pi" :class="folded.has('planned') ? 'pi-minus' : 'pi-plus'" aria-hidden="true" /></button></h2>
-      <ul v-if="folded.has('planned')"><li v-for="item in plannedItems" :key="item">{{ item }}</li></ul>
+      <div class="fold" :class="{ open: folded.has('planned') }"><div><ul><li v-for="item in plannedItems" :key="item">{{ item }}</li></ul></div></div>
     </section>
   </nav>
 </template>
@@ -51,6 +51,10 @@ defineExpose({ focusSearch: () => box.value?.focus() });
 nav { flex: 1; overflow: auto; padding: 0 8px 16px; scrollbar-width: thin; }
 section { margin-bottom: 8px; }
 h2 button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 26px; padding: 0 6px 0 4px; border: 0; background: none; color: var(--slate); font-size: .84rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; text-align: left; }
+.fold { display: grid; grid-template-rows: 0fr; visibility: hidden; opacity: 0; transition: grid-template-rows var(--normal) var(--ease), opacity var(--normal), visibility var(--normal); }
+.fold.open { grid-template-rows: 1fr; visibility: visible; opacity: 1; }
+.fold > div { min-height: 0; overflow: hidden; }
+.fold:not(.open) > div, .fold:not(.open) a { pointer-events: none; }
 h2 button:hover { color: var(--ink); }
 h2 .pi { font-size: .72rem; }
 .nav-item { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-left: 4px; padding: 0 8px; border-left: 3px solid transparent; border-radius: var(--radius-sm); color: var(--ink-2); font-size: .95rem; }

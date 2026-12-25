@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI):
     redis_client.close()
 
 
-app = FastAPI(title="LV-Vision Detection Pose", lifespan=lifespan)
+app = FastAPI(title="LV Vision Detection Pose", lifespan=lifespan)
 app.include_router(detect.router)
 app.include_router(streams.router)
 

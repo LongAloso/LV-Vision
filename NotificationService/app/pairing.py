@@ -117,5 +117,5 @@ class Pairing:
             person.with_photo, person.problem = self.current["with_photo"], None
             db.flush()
             queue(db, Notice(f"paired:{uuid4().hex}", "CRITICAL",
-                             f"✅ Đã ghép xong. Từ giờ {person.name} nhận cảnh báo của LV-Vision ở đây.", now), now, only=person)
+                             f"✅ Đã ghép xong. Từ giờ {person.name} nhận cảnh báo của LV Vision ở đây.", now), now, only=person)
             db.commit()

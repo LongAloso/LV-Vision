@@ -45,7 +45,7 @@ async def lifespan(app: FastAPI):
     engine.dispose()
 
 
-app = FastAPI(title="LV-Vision Notification Service", lifespan=lifespan)
+app = FastAPI(title="LV Vision Notification Service", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -179,7 +179,7 @@ def remove_phone(phone_id: str, _: dict = Depends(manage_user), db: Session = De
 @app.post("/api/phones/{phone_id}/test", status_code=202)
 def try_phone(phone_id: str, _: dict = Depends(manage_user), db: Session = Depends(get_session)) -> dict:
     row, now = phone_or_404(db, phone_id), now_utc()
-    queue(db, Notice(f"test:{uuid4().hex}", "CRITICAL", "🔔 Tin thử từ LV-Vision. Không có chuyện gì xảy ra.", now, photo=SAMPLE),
+    queue(db, Notice(f"test:{uuid4().hex}", "CRITICAL", "🔔 Tin thử từ LV Vision. Không có chuyện gì xảy ra.", now, photo=SAMPLE),
           now, only=row)
     db.commit()
     return {"queued": True}

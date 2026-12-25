@@ -1,9 +1,9 @@
-# Kết nối EZVIZ C6N, TY1, TY2 với LV-Vision
+# Kết nối EZVIZ C6N, TY1, TY2 với LV Vision
 
 ## 1. Điều kiện
 
 - Camera đã được thêm vào ứng dụng EZVIZ và đang trực tuyến.
-- Camera và máy chạy Docker LV-Vision cùng mạng nội bộ; container cũng phải truy cập được IP camera. Không dùng IP của điện thoại hay địa chỉ cloud.
+- Camera và máy chạy Docker LV Vision cùng mạng nội bộ; container cũng phải truy cập được IP camera. Không dùng IP của điện thoại hay địa chỉ cloud.
 - Biết IP nội bộ của camera từ trang quản trị router (danh sách DHCP/thiết bị). Nên đặt DHCP reservation để IP không đổi.
 - Chỉ dùng tài khoản `admin` cục bộ và mã xác minh của *thiết bị*. Đây không phải tài khoản/mật khẩu đăng nhập ứng dụng EZVIZ.
 
@@ -35,7 +35,7 @@ Nếu đã lưu URL với IP sai, trên thẻ camera bấm **Sửa RTSP**, nhậ
 - Nếu VLC không mở được và cổng 554 đóng, xem cài đặt RTSP/LAN Live View và khả năng hỗ trợ RTSP của đúng model/firmware. Không phải mọi dòng EZVIZ đều hỗ trợ RTSP; ví dụ [smart video doorphone không hỗ trợ](https://support.ezviz.com/en-au/faq/article/Does-the-smart-video-doorphone-support-RTSP-or-ONVIF).
 - Nếu có hình nhưng không có cảnh báo, cần người ở trong polygon và model phát hiện phù hợp. Trạng thái camera `LIVE` chỉ xác nhận luồng đã đọc, chưa xác nhận độ chính xác AI.
 - Nếu trang báo `OFFLINE` sau khi bấm **Bắt đầu**, kiểm tra log `docker logs --tail 30 lv-detection-pose-dev`. `Connection refused` tới `IP:554` nghĩa là địa chỉ đó không nhận RTSP tại cổng 554; sửa IP sau khi xác định thiết bị bằng LAN Live View hoặc router. API có thể nhận lệnh khởi động worker trong khi kết nối RTSP vẫn thất bại, nên `started` chưa có nghĩa là đã nhận hình.
-- LAN Live View có thể hiển thị `IP:8000`. Đó là cổng dịch vụ LAN/SDK, không phải cổng RTSP 554; không thay `:554` thành `:8000` trong URL. Nếu đã xác nhận đúng IP mà cổng 554 vẫn từ chối kết nối, kiểm tra video LAN trong EZVIZ App, khởi động lại camera bằng cách ngắt/cấp nguồn, rồi kiểm tra lại cổng 554. Không factory reset chỉ để thử RTSP. Nếu vẫn đóng, cần kiểm tra firmware/cài đặt local service với EZVIZ; LV-Vision hiện chỉ nhận RTSP.
+- LAN Live View có thể hiển thị `IP:8000`. Đó là cổng dịch vụ LAN/SDK, không phải cổng RTSP 554; không thay `:554` thành `:8000` trong URL. Nếu đã xác nhận đúng IP mà cổng 554 vẫn từ chối kết nối, kiểm tra video LAN trong EZVIZ App, khởi động lại camera bằng cách ngắt/cấp nguồn, rồi kiểm tra lại cổng 554. Không factory reset chỉ để thử RTSP. Nếu vẫn đóng, cần kiểm tra firmware/cài đặt local service với EZVIZ; LV Vision hiện chỉ nhận RTSP.
 
 ## 4. Cách code xử lý URL
 

@@ -21,6 +21,6 @@ const share = (count: number) => `${Math.round(count / Math.max(1, sum.value) * 
 ul { margin: 0; padding: 12px 12px; list-style: none; display: grid; gap: 10px; }
 li > div:first-child { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 li strong { overflow-wrap: anywhere; } small { display: block; }
-.track span { display: block; height: 8px; min-width: 4px; border-radius: 0 4px 4px 0; background: var(--chart); }
+.track span { display: block; height: 8px; min-width: 4px; border-radius: 0 4px 4px 0; background: var(--chart); transform-origin: left; animation: grow-right .45s var(--ease) backwards; transition: width .35s var(--ease); }
 .none { padding: 12px; }
 </style>

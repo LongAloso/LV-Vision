@@ -1,4 +1,4 @@
-# LV-Vision — Lộ Trình Phát Triển Chi Tiết
+# LV Vision — Lộ Trình Phát Triển Chi Tiết
 
 > **Phiên bản tài liệu:** 2.2 — 2026-10-11 (thư mục service PascalCase ở gốc; tên service Docker/API giữ nguyên)
 > **Đối tượng đọc:** cả người chưa biết code. Mỗi giai đoạn đều giải thích: nghiệp vụ là gì, luồng chạy ra sao, từng file code để làm gì, từ chuyên ngành nghĩa đơn giản là gì.
@@ -55,7 +55,7 @@
 
 ---
 
-## 2. Giao diện mục tiêu của LV-Vision
+## 2. Giao diện mục tiêu của LV Vision
 
 5 ảnh thiết kế là **đích đến của giao diện**. Mô tả lại để khi code không sót:
 
@@ -77,7 +77,7 @@
 **Ảnh 4 — Danh mục hành vi:**
 - Cột: Mã hành vi (`CLIMB_RAILING, CROWD_EMERGENCY_EXIT, FALL, LYING_MOTIONLESS, LYING_WRONG_PLACE...` — khoảng 29 dòng), nhãn Hệ thống, Tên Việt, Tên Anh, Mẫu phát hiện (Vượt lên trên vạch, Tụ tập trong vùng, Bất động, Tư thế...), Mức độ (Nghiêm trọng/Cảnh báo/Thông tin), Loại vùng áp dụng (Lan can, Lối thoát hiểm, Vùng cấm, Vùng máy, Thang, Khu nghỉ...), Phiên bản (v1), Trạng thái bật/tắt, Thao tác (Sửa, Lịch sử, Nhân bản). Nút "Thêm hành vi", "Loại vùng", "Hướng dẫn".
 
-**Menu trái (ảnh 3+4+5) — LV-Vision phải có đủ:**
+**Menu trái (ảnh 3+4+5) — LV Vision phải có đủ:**
 - GIÁM SÁT: Giám sát camera, Sự kiện & cảnh báo, Hành động khắc phục, Giám sát quy trình.
 - BÁO CÁO & TRA CỨU: Tổng quan an toàn, Báo cáo thống kê, Lịch sử FaceID, Kết quả Pattern.
 - CẤU HÌNH PHÂN TÍCH: Kịch bản & Camera AI, Danh mục hành vi, Thiết kế quy trình.

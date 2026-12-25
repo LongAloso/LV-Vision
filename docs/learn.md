@@ -1,4 +1,4 @@
-# Bắt đầu học code LV-Vision
+# Bắt đầu học code LV Vision
 
 Đọc [mục lục bài học theo giai đoạn](learn/README.md), rồi bắt đầu với [Phase 0 — nền tảng chạy local](learn/phase-0-foundation.md).
 

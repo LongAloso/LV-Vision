@@ -42,7 +42,7 @@ router.beforeEach(async to => {
   const allowed = router.getRoutes().find(item => item.meta.permission && canOpen(item.meta.permission));
   return allowed?.path || '/no-access';
 });
-router.afterEach(to => { document.title = `${to.meta.title} · LV-Vision`; });
+router.afterEach(to => { document.title = `${to.meta.title} · LV Vision`; });
 
 /**
  * After an update the page files have new names, so a page left open cannot load the next one and every

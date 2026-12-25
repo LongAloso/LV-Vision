@@ -29,7 +29,7 @@ const statusText: Record<number, string> = {
 export function errorText(error: unknown): string {
   if (axios.isAxiosError(error)) {
     if (error.code === 'ECONNABORTED') return 'Máy chủ phản hồi quá lâu. Hãy thử lại.';
-    if (!error.response) return 'Không kết nối được máy chủ LV-Vision. Kiểm tra mạng rồi thử lại.';
+    if (!error.response) return 'Không kết nối được máy chủ LV Vision. Kiểm tra mạng rồi thử lại.';
     const { data, status } = error.response;
     const message = data?.message ?? data?.detail;
     if (typeof message === 'string' && message) return message;

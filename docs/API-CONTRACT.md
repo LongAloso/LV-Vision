@@ -1,4 +1,4 @@
-# LV-Vision — Hợp đồng API & Sự kiện (API-CONTRACT)
+# LV Vision — Hợp đồng API & Sự kiện (API-CONTRACT)
 
 > **Nói đơn giản:** đây là "nội quy khu chợ". Mọi sạp (microservice) dù viết bằng Python hay C# đều phải nói đúng khuôn này thì mới hiểu nhau. Ghi từ Phase 0 để sau này .NET và Python không cãi nhau.
 > **Phiên bản:** 1.0 — 2026-10-10 (Phase 0, dùng cho Phase 2 trước).

@@ -61,7 +61,7 @@ async def lifespan(_: FastAPI):
     outside_watch.stop()
 
 
-app = FastAPI(title="LV-Vision System Service", lifespan=lifespan)
+app = FastAPI(title="LV Vision System Service", lifespan=lifespan)
 
 
 async def authorize(authorization: str | None = Header(None)) -> dict:

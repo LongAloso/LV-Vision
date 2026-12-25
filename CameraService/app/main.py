@@ -17,7 +17,7 @@ async def lifespan(_: FastAPI):
     engine.dispose()
 
 
-app = FastAPI(title="LV-Vision Camera Service", lifespan=lifespan)
+app = FastAPI(title="LV Vision Camera Service", lifespan=lifespan)
 app.include_router(cameras.router)
 app.include_router(places.router)
 app.include_router(scenarios.router)

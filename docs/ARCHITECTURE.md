@@ -1,4 +1,4 @@
-# LV-Vision — Kiến trúc chi tiết (ARCHITECTURE)
+# LV Vision — Kiến trúc chi tiết (ARCHITECTURE)
 
 > **Nói đơn giản:** phóng to sơ đồ ở ROADMAP mục 3, ghi rõ mỗi thùng container là gì, nói chuyện với nhau bằng đường nào, lưu dữ liệu ở đâu.
 > **Phiên bản:** 1.2 — 2026-10-11 (đã triển khai Phase 1 Gateway và Phase 2A camera-service; detector/alert/web trong sơ đồ còn thuộc các bước sau).

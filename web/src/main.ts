@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import 'primeicons/primeicons.css';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/motion.css';
 import './core/theme';
 import App from './App.vue';
 import { onSessionLost } from './core/api/http';

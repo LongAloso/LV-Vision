@@ -42,7 +42,7 @@ onUnmounted(() => { resized.disconnect(); root.style.removeProperty('--band'); s
 </template>
 
 <style scoped>
-.band { grid-column: 1 / -1; position: sticky; top: var(--topbar); z-index: 25; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 14px; background: #a3212b; color: #fff; }
+.band { grid-column: 1 / -1; position: sticky; top: var(--topbar); z-index: 25; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 14px; background: #a3212b; color: #fff; animation: drop var(--normal) var(--ease); }
 .band.empty { display: none; }
 .band > .pi { font-size: 1.2rem; }
 p { flex: 1 1 260px; min-width: 0; }

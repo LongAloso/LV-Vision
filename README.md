@@ -1,4 +1,4 @@
-# LV-Vision
+# LV Vision
 
 Monorepo giám sát camera và cảnh báo hành vi. [ROADMAP](docs/ROADMAP.md) là nguồn yêu cầu theo giai đoạn; [API contract](docs/API-CONTRACT.md) mô tả giao tiếp giữa các service. Tài liệu hướng dẫn code và kết quả kiểm tra nằm trong [docs/learn](docs/learn/README.md).
 

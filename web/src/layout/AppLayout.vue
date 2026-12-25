@@ -22,7 +22,7 @@ const groups = computed(() => navGroups
   .map(group => ({ ...group, items: group.items.filter(item => canOpen(item.permission)) }))
   .filter(group => group.items.length));
 /** The pages next to the current one, as tabs above the content. */
-const currentGroup = computed(() => groups.value.find(group => group.items.some(item => item.to === route.path)));
+const currentGroup = computed(() => groups.value.find(group => group.items.some(item => `${route.path}/`.startsWith(`${item.to}/`))));
 const folded = ref(localStorage.getItem('lv-vision-menu') === 'closed');
 const menu = ref<InstanceType<typeof SideMenu> | null>(null);
 const searchBox = ref<HTMLInputElement | null>(null); const search = ref('');
@@ -69,7 +69,7 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
     <a class="skip" href="#main">Tới nội dung chính</a>
     <header class="topbar">
       <button type="button" class="icon-btn wide-only" :aria-label="folded ? 'Mở menu' : 'Thu menu'" :title="folded ? 'Mở menu' : 'Thu menu'" aria-controls="menu" :aria-expanded="!folded" @click="toggleMenu"><i class="pi pi-bars" /></button>
-      <RouterLink to="/cameras" class="brand"><BrandMark /><span>LV-<b>Vision</b></span></RouterLink>
+      <RouterLink to="/cameras" class="brand"><BrandMark /><span>LV <b>Vision</b></span></RouterLink>
       <p v-if="currentGroup" class="crumbs"><span>{{ currentGroup.title }}</span><i class="pi pi-angle-right" aria-hidden="true" /><strong>{{ route.meta.title }}</strong></p>
       <div class="topbar-actions">
         <RouterLink v-if="canOpen('Camera.Read')" to="/cameras" class="pill watching" :class="[watching.tone, { fine: watching.tone === 'ok' }]">{{ watching.text }}</RouterLink>
@@ -80,7 +80,7 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
       </div>
     </header>
     <CriticalBand v-if="canOpen('Alert.Read')" />
-    <div v-if="menuOpen" class="scrim" @click="menuOpen = false" />
+    <Transition name="fade"><div v-if="menuOpen" class="scrim" @click="menuOpen = false" /></Transition>
     <aside id="menu" class="sidebar" :class="{ open: menuOpen }" @keydown.esc="menuOpen = false">
       <SideMenu ref="menu" :groups="groups" />
       <RouterLink v-if="canOpen('Camera.Read')" to="/cameras" class="foot" :class="watching.tone"><i aria-hidden="true" />{{ watching.text }}</RouterLink>
@@ -104,15 +104,16 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
 </template>
 
 <style scoped>
-.shell { --under: calc(var(--topbar) + var(--band, 0px)); display: grid; grid-template: auto 1fr / 236px minmax(0, 1fr); min-height: 100dvh; }
+.shell { --under: calc(var(--topbar) + var(--band, 0px)); display: grid; grid-template: auto 1fr / 236px minmax(0, 1fr); min-height: 100dvh; transition: grid-template-columns var(--normal) var(--ease); }
 .shell.alarm { grid-template-rows: auto auto 1fr; }
-.shell.folded { grid-template-columns: 0 minmax(0, 1fr); }
-.shell.folded .sidebar { visibility: hidden; }
+.shell.folded { grid-template-columns: 0px minmax(0, 1fr); }
+.shell.folded .sidebar { visibility: hidden; transform: translateX(-100%); }
 .skip { position: fixed; top: -60px; left: 12px; z-index: 70; padding: 10px 16px; background: var(--brand); color: var(--on-brand); border-radius: var(--radius-sm); }
 .skip:focus { top: 12px; }
 .topbar { grid-column: 1 / -1; position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; height: var(--topbar); padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
 .topbar > .icon-btn, .topbar-actions > .icon-btn { color: var(--ink); }
-.brand { display: flex; align-items: center; gap: 12px; flex: none; margin: 0 8px 0 4px; font-size: 1.24rem; font-weight: 700; }
+/* The width makes the page name after it start on the right edge of the 236px menu. */
+.brand { display: flex; align-items: center; gap: 12px; flex: none; min-width: 160px; margin: 0 8px 0 4px; font-size: 1.24rem; font-weight: 700; }
 .brand svg { width: 34px; }
 .brand b { color: var(--brand-text); }
 .crumbs { display: flex; align-items: center; gap: 9px; color: var(--ink-2); font-size: .92rem; white-space: nowrap; }
@@ -123,25 +124,27 @@ onUnmounted(() => { sockets.forEach(item => item.stop()); stopFleetPolling(); do
 .find { width: 280px; margin-right: 4px; }
 .find .input { border-color: var(--line); padding-right: 58px; }
 .find kbd { position: absolute; right: 7px; top: calc(var(--control) / 2 - 9px); padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink-2); font: .78rem/16px var(--mono); }
-.sidebar { position: sticky; top: var(--under); height: calc(100dvh - var(--under)); display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-right: 1px solid var(--line); }
+.sidebar { position: sticky; top: var(--under); height: calc(100dvh - var(--under)); display: flex; flex-direction: column; width: 236px; background: var(--surface); border-right: 1px solid var(--line); transition: transform var(--normal) var(--ease), visibility var(--normal); }
 .foot { display: flex; align-items: center; gap: 9px; flex: none; min-height: 30px; padding: 0 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: .88rem; }
 .foot i { width: 13px; height: 13px; border-radius: 50%; background: var(--slate); }
 .foot.ok i { background: var(--brand); } .foot.warning i { background: var(--warning-mark); } .foot.critical i { background: var(--critical-mark); }
 .workspace { display: flex; flex-direction: column; min-width: 0; }
 .strip { position: sticky; top: var(--under); z-index: 20; display: flex; flex: none; gap: 4px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--line); }
-.strip a { display: flex; flex: none; align-items: center; gap: 9px; height: 37px; padding: 0 13px; border-bottom: 2px solid transparent; color: var(--ink-2); font-size: .95rem; white-space: nowrap; }
+.strip a { display: flex; flex: none; align-items: center; gap: 9px; height: 37px; padding: 0 13px; position: relative; color: var(--ink-2); font-size: .95rem; white-space: nowrap; }
+.strip a::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--brand); transform: scaleX(0); transition: transform var(--normal) var(--ease); }
 .strip a:hover { color: var(--ink); }
-.strip a.router-link-active { border-color: var(--brand); color: var(--brand-text); }
+.strip a.router-link-active { color: var(--brand-text); }
+.strip a.router-link-active::after { transform: none; }
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px; }
 .main > :deep(*) { min-width: 0; }
 .tabbar, .account { display: none; }
 @media (max-width: 1240px) { .crumbs { display: none; } }
 @media (max-width: 900px) {
   .shell, .shell.folded { grid-template-columns: minmax(0, 1fr); }
-  .sidebar, .shell.folded .sidebar { position: fixed; inset: 0 auto 0 0; height: auto; z-index: 50; width: min(300px, 84vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
+  .sidebar, .shell.folded .sidebar { position: fixed; inset: 0 auto 0 0; height: auto; z-index: 50; width: min(300px, 84vw); visibility: hidden; transform: translateX(-100%); }
   .sidebar.open, .shell.folded .sidebar.open { visibility: visible; transform: none; }
   .scrim { position: fixed; inset: 0; z-index: 45; background: #0008; }
-  .brand { margin-left: 2px; } .brand span { display: none; }
+  .brand { min-width: 0; margin-left: 2px; } .brand span { display: none; }
   .topbar .watching, .shell:not(.folded) .watching.fine { display: inline-flex; margin: 0; }
   .topbar-actions { flex: 1; } .topbar-actions > .bell { margin-left: auto; }
   .find, .wide-only, .strip, .foot { display: none; }

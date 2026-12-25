@@ -1,0 +1,53 @@
+/* Movement: short, and only where something appears, moves or changes state.
+   Uses transform and opacity so it stays smooth while the same computer analyses video.
+   Whoever asks the system for less movement gets none (see the end of this file). */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --fast: .14s; --normal: .24s; interpolate-size: allow-keywords; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96) translateY(-6px); } }
+@keyframes sheet { from { transform: translateY(100%); } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes bump { 40% { transform: scale(1.3); } }
+@keyframes grow-up { from { transform: scaleY(0); } }
+@keyframes grow-right { from { transform: scaleX(0); } }
+@keyframes flash { from { background-color: var(--brand-tint); } }
+@keyframes beat { from { opacity: .7; transform: none; } to { opacity: 0; transform: scale(2.6); } }
+
+/* A page comes in from top to bottom, one block after the other. */
+.main > :not(dialog) { animation: rise var(--normal) var(--ease) backwards; }
+.main > :nth-child(2) { animation-delay: .04s; }
+.main > :nth-child(3) { animation-delay: .08s; }
+.main > :nth-child(n + 4) { animation-delay: .12s; }
+
+/* Buttons and rows answer the pointer. */
+.btn, .icon-btn, .segmented button, .nav-item, .strip a, .who, .action, .item, .input {
+  transition: background-color var(--fast), border-color var(--fast), color var(--fast), transform var(--fast) var(--ease);
+}
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .action:active:not(:disabled) { transform: scale(.96); }
+.table tbody tr { transition: background-color var(--fast); }
+
+/* Small panels that open from a button (Transition name="pop") and the veil behind the phone menu. */
+.pop-enter-active { animation: pop .18s var(--ease); transform-origin: top right; }
+.pop-leave-active { animation: pop .1s ease-in reverse; transform-origin: top right; }
+.fade-enter-active { animation: fade .2s; }
+.fade-leave-active { animation: fade .16s reverse; }
+
+/* Messages in the corner (TransitionGroup name="toast"). */
+.toast-enter-active, .toast-leave-active, .toast-move { transition: opacity .2s, transform .26s var(--ease); }
+.toast-enter-from { opacity: 0; transform: translateY(16px); }
+.toast-leave-to { opacity: 0; transform: translateX(24px); }
+.toast-leave-active { position: absolute; width: 100%; }
+
+/* Folding sections; browsers without ::details-content simply open them at once. */
+details::details-content { height: 0; overflow: clip; opacity: 0; transition: height var(--normal) var(--ease), opacity var(--normal), content-visibility var(--normal) allow-discrete; }
+details[open]::details-content { height: auto; opacity: 1; }
+
+/* Changing between dark and light fades the whole page. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop, ::details-content { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

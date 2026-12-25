@@ -62,6 +62,7 @@ Người cài đặt thì cần thêm được camera và vẽ được vùng m�
 | Người dùng chốt: 12 mục chưa có chức năng gom vào nhóm "Sắp có" thu gọn | Menu chỉ còn việc làm được |
 | Người dùng chốt: thêm trang Địa điểm (`/places`) | API đã có sẵn, trước đây web không có chỗ quản lý |
 | Người dùng chốt: giữ tên LV-Vision, dùng logo và màu Q One | |
+| Người dùng đổi ngày 2026-12-25: tên hiển thị là "LV Vision", thêm chuyển động mượt | Tên thư mục và mã `lv-vision-*` giữ nguyên. Chuyển động ngắn, đặt ở `web/src/styles/motion.css`, tự tắt khi máy đặt chế độ giảm chuyển động |
 | Camera có hình nhưng chưa có vùng hiện "Có hình, chưa có vùng" | Ghi "Đang giám sát" sẽ làm người trực tưởng đã được bảo vệ |
 | Gỡ `primevue` và `@primeuix/themes` khỏi `package.json` | Không còn trang nào dùng |
 | Người dùng chốt ngày 2026-12-23: nền tối và kiểu giao diện như Q ONE CRM PM | Người dùng gửi ảnh mẫu. Không thêm nút EN/VI, trợ giúp, chat vì chưa có chức năng phía sau |

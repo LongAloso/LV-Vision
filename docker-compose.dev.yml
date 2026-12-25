@@ -1,5 +1,5 @@
 # =============================================
-# LV-Vision — docker-compose.dev.yml (Phase 0–3 in progress)
+# LV Vision — docker-compose.dev.yml (Phase 0–3 in progress)
 # Nói đơn giản: bản đồ xếp các "thùng container" cho máy dev.
 # Chạy: docker compose -f docker-compose.dev.yml up -d
 # Xem: docker compose -f docker-compose.dev.yml ps

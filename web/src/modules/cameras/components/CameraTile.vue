@@ -65,13 +65,15 @@ async function accept() {
 .tile.watched .screen { --finder: var(--brand); }
 .picture { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .picture:focus-visible { outline-offset: -4px; }
-.picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.picture img { display: block; width: 100%; height: 100%; object-fit: contain; animation: fade .3s; }
 .message { height: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 44px 28px 28px; text-align: center; font-size: .93rem; }
 .message p { max-width: 42ch; color: var(--wall-slate); font-size: .88rem; }
 .message .btn { position: relative; z-index: 1; margin-top: 4px; }
 .message .btn:not(.primary) { background: transparent; color: var(--wall-ink); border-color: var(--wall-slate); }
 .badge { position: absolute; top: 26px; left: 28px; display: flex; align-items: center; gap: 8px; padding: 4px 11px; border-radius: 99px; background: #0b1311d9; font-size: .82rem; font-weight: 700; }
 .badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--wall-slate); }
+.badge i { position: relative; }
+.badge.ok i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: beat 2s ease-out infinite; }
 .badge.ok i { background: var(--brand); } .badge.warning i { background: #f3b953; } .badge.critical i { background: #ff6b73; }
 .blind { position: absolute; inset: auto 24px 24px; display: flex; gap: 10px; padding: 10px 14px; border-radius: var(--radius-sm); background: #0b1311e6; font-size: .88rem; }
 .blind .pi { margin-top: 3px; color: #ff6b73; }

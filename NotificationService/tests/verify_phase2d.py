@@ -114,7 +114,7 @@ async def verify() -> None:
     assert request("GET", "/systemservice/system/health")[0] == 401
     assert request("POST", "/detect/pose/streams/start", {"cameraId": "invalid"}, mod)[0] == 403
     status, web, mime = request("GET", "/", base=WEB)
-    assert status == 200 and mime == "text/html" and b"LV-Vision" in web
+    assert status == 200 and mime == "text/html" and b"LV Vision" in web
     status, health, _ = request("GET", "/systemservice/system/health", token=admin)
     assert status == 200 and health["resources"] and health["storage"]["retentionDays"] == 30, (status, health)
 

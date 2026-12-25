@@ -12,6 +12,12 @@ export function samePerson(alert: Alert, others: Alert[]): string[] {
     .map(item => item.zoneId);
 }
 
+/** Alerts that came in since the last look: not known yet, and later than the latest known one. */
+export function newcomers(known: Alert[], now: Alert[]): Set<string> {
+  const latest = Math.max(0, ...known.map(item => new Date(item.detectedAt).getTime()));
+  return new Set(now.filter(item => !known.some(old => old.id === item.id) && new Date(item.detectedAt).getTime() >= latest).map(item => item.id));
+}
+
 /** The part of the picture around the person, padded and kept inside the frame. */
 export function cropAround(bbox: number[], width: number, height: number, ratio: number) {
   const [x, y, boxWidth, boxHeight] = bbox;

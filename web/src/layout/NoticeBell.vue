@@ -48,8 +48,9 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside));
 <template>
   <div ref="root" class="bell" @keydown.esc="open = false">
     <button type="button" class="icon-btn" :aria-label="`Thông báo, ${unread} chưa đọc`" :aria-expanded="open" @click="open = !open">
-      <i class="pi pi-bell" /><span v-if="unread" class="count num">{{ unread > 99 ? '99+' : unread }}</span>
+      <i class="pi pi-bell" /><span v-if="unread" :key="unread" class="count num">{{ unread > 99 ? '99+' : unread }}</span>
     </button>
+    <Transition name="pop">
     <div v-if="open" class="panel">
       <header><h2>Thông báo</h2><button v-if="items.some(item => !item.isRead)" type="button" class="link" @click="markShownRead">Đánh dấu đã đọc</button></header>
       <StateBlock v-if="state !== 'ready'" :kind="state" @retry="load" />
@@ -60,12 +61,13 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside));
       </button>
       <footer><span>Chuông khi có cảnh báo nghiêm trọng</span><button type="button" class="link" :aria-pressed="bellOn" @click="toggleBell"><i class="pi" :class="bellOn ? 'pi-volume-up' : 'pi-volume-off'" aria-hidden="true" /> {{ bellOn ? 'Đang bật' : 'Đang tắt' }}</button></footer>
     </div>
+    </Transition>
   </div>
 </template>
 
 <style scoped>
 .bell { position: relative; }
-.count { position: absolute; top: 2px; right: -2px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b8303a; color: #fff; font-size: .7rem; line-height: 18px; font-weight: 700; }
+.count { position: absolute; top: 2px; right: -2px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b8303a; color: #fff; font-size: .7rem; line-height: 18px; font-weight: 700; animation: bump .3s var(--ease); }
 .icon-btn { position: relative; }
 .panel { position: absolute; right: 0; top: 48px; z-index: 40; width: 370px; max-height: min(540px, 75dvh); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }

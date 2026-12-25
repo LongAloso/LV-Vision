@@ -80,7 +80,7 @@ onUnmounted(() => { stopped = true; window.clearTimeout(timer); });
 .meters { display: grid; gap: 10px; }
 .line { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-.track span { display: block; height: 100%; border-radius: 4px; background: var(--chart); }
+.track span { display: block; height: 100%; border-radius: 4px; background: var(--chart); transform-origin: left; animation: grow-right .45s var(--ease); transition: width .5s var(--ease), background-color .3s; }
 .track .warning { background: var(--warning-mark); } .track .critical { background: var(--critical); }
 .facts { display: grid; gap: 8px; margin: 0; } .facts div { display: flex; justify-content: space-between; gap: 10px; }
 dt { color: var(--slate); } dd { margin: 0; font-weight: 700; text-align: right; }

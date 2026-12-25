@@ -31,7 +31,7 @@ function move(step: number) { active.value = Math.max(0, Math.min(buckets.value.
       <div class="plot" role="img" tabindex="0" :aria-label="summary" @pointermove="point" @pointerdown="point" @pointerleave="active = null" @blur="active = null"
         @keydown.left.prevent="move(-1)" @keydown.right.prevent="move(1)" @keydown.esc="active = null">
         <div v-for="(item, index) in buckets" :key="item.from" class="column" :class="{ active: active === index }">
-          <div v-if="item.count" class="bar" :style="{ height: `${item.count / top * 100}%` }" />
+          <div v-if="item.count" class="bar" :style="{ height: `${item.count / top * 100}%`, animationDelay: `${index * 8}ms` }" />
           <small v-if="labelled.has(index)" class="num">{{ shortDay(item.from) }}</small>
         </div>
         <div v-if="current" class="tip" :style="{ left: tipLeft }"><strong class="num">{{ current.count }} cảnh báo</strong><span>{{ bucketName(current) }}</span></div>
@@ -52,7 +52,7 @@ figure { margin: 0; }
   background: linear-gradient(var(--line) 0 0) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line) 0 0) 0 50% / 100% 1px no-repeat; }
 .column { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
 .column.active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.bar { width: calc(100% - 2px); max-width: 24px; min-height: 3px; border-radius: 4px 4px 0 0; background: var(--chart); }
+.bar { width: calc(100% - 2px); max-width: 24px; min-height: 3px; border-radius: 4px 4px 0 0; background: var(--chart); transform-origin: bottom; animation: grow-up .45s var(--ease) backwards; transition: height .35s var(--ease); }
 small { position: absolute; top: calc(100% + 7px); left: 50%; transform: translateX(-50%); color: var(--slate); font-size: .8rem; white-space: nowrap; }
 .column:last-of-type small { left: auto; right: 0; transform: none; }
 .tip { position: absolute; bottom: calc(100% + 4px); transform: translateX(-50%); display: grid; padding: 5px 8px; border-radius: var(--radius-sm); background: var(--ink); color: var(--bg); font-size: .84rem; white-space: nowrap; pointer-events: none; }

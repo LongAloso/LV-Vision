@@ -134,7 +134,7 @@ onUnmounted(() => { wide.removeEventListener('change', onWidth); window.clearTim
 .item.current { background: var(--brand-tint); border-left-color: var(--brand); }
 .item:focus-visible { outline-offset: -3px; }
 .thumb { flex: none; display: grid; place-items: center; width: 72px; height: 54px; overflow: hidden; border-radius: 6px; background: var(--surface-2); color: var(--slate); }
-.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; animation: fade .25s; }
 .text { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .top { display: flex; justify-content: space-between; gap: 10px; }
 time, .sub { color: var(--slate); font-size: .86rem; }
